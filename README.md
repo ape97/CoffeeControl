@@ -32,7 +32,7 @@ Switch between Awake, Normal and Sleep with one click. The menu bar icon and the
   <img src="docs/images/timer.gif" alt="Starting a 30-minute timer that then switches the Mac to Sleep" width="720">
 </p>
 
-Limit the current mode: after the chosen time the Mac goes back to Normal or straight to Sleep. The menu bar shows the time left. The timer is off by default; switch it on under Settings → **Timer**.
+Limit the current mode: after the chosen time the Mac goes back to Normal or straight to Sleep. The menu bar shows the time left. The timer is off by default; switch it on under Settings → **Timer**. From **Sleep**, the timer can't wake the Mac: while it sleeps (with the lid closed, for example), nothing runs, so Normal only starts once you wake it yourself.
 
 ### Your own durations
 

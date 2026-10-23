@@ -137,6 +137,10 @@ struct TimerModule: View {
                 .fixedSize()
                 .demoTarget("then")
             }
+            // A sleeping Mac runs no code: the switch from Sleep to Normal is caught up only after waking.
+            if model.state.mode == .sleep {
+                SettingNote("While the Mac sleeps (lid closed, too), the timer can't wake it: Normal starts only once you wake the Mac yourself.")
+            }
         }
     }
 }
