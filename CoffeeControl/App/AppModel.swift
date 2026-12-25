@@ -16,6 +16,7 @@ final class AppModel {
     /// crossed-out cup = force sleep (no moon: macOS itself uses that for Focus/night mode).
     static let menuBarSymbol = "cup.and.heat.waves.fill"
     static let menuBarSymbolOff = "cup.and.saucer"
+    static let displayOffSymbol = "display"
 
     /// Actual state (assertions, kernel value, helper rule, lid) – reported by `KeepAwake`, not assumed.
     private(set) var state = KeepAwake.State()
@@ -139,6 +140,13 @@ final class AppModel {
     func setKeepDisplayOn(_ value: Bool) {
         keepDisplayOn = value
         perform { $0.set(keepDisplayOn: value) }
+    }
+
+    /// After a second, so letting go of the mouse or trackpad doesn't turn the display straight back on.
+    func turnDisplayOff() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+            MainActor.assumeIsolated { AppModel.shared.perform { $0.turnDisplayOff() } }
+        }
     }
 
     func setSleepWithMonitor(_ value: Bool) {

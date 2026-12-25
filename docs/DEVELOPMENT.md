@@ -108,6 +108,8 @@ interfaces most likely to change (`pmset` names and values, IORegistry keys).
   one minute later, and only while foreign assertions exist. On the charger even `sleepnow` does not override
   `PreventSystemSleep` (`caffeinate -s`), so the app ends the `caffeinate` processes holding it before sleeping.
 - **Lid and power source** changes arrive as notifications (`kIOPMMessageClamshellStateChange`, `kIOPSNotifyPowerSource`), no polling. On closing without an external monitor, power modes per source are saved (written back exactly on opening) and the built-in display is turned off.
+- **Display off by hand**: Awake releases its display assertion, then `pmset displaysleepnow`; input since then (`HIDIdleTime`)
+  brings the assertion back on the next tick.
 - **Mode by monitor**: `didChangeScreenParametersNotification` and waking start a 5 s wait (monitors vanish briefly on waking and
   lid close), then the mode switches only if the monitor state differs from the last one handled. No polling.
 - **Sleep rule**: `/etc/sudoers.d/coffeecontrol` (root:wheel 0440) is written to a temp file, validated with `visudo -cf`

@@ -193,6 +193,7 @@ private struct TimerNote: View {
 
 /// Footer as in all apps: app icon (settings page only) and name on the left, app-specific buttons if any, then Settings and Quit on the right.
 struct FooterBar: View {
+    @Environment(AppModel.self) private var model
     @Binding var showSettings: Bool
 
     var body: some View {
@@ -202,6 +203,7 @@ struct FooterBar: View {
                 .font(.system(size: 10.5, weight: .medium))
                 .foregroundStyle(.tertiary)
             Spacer()
+            RoundIconButton(symbol: AppModel.displayOffSymbol, size: 24, help: "Turn Display Off") { model.turnDisplayOff() }
             RoundIconButton(symbol: "gearshape.fill", size: 24, active: showSettings, help: "Settings") {
                 withAnimation(.snappy(duration: 0.25)) { showSettings.toggle() }
             }

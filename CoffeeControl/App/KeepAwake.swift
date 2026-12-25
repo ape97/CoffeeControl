@@ -121,6 +121,8 @@ final class KeepAwake: @unchecked Sendable {
     private var lidWasClosed = false
     private var displaySleptAt: Date?
     private var forcedSleepAt: Date?
+    /// Display turned off by hand: Awake lets go of it until the next input.
+    private var displayOffAt: Date?
     /// Idle emulation: step in again only after new input (no repeated `sleepnow` after waking).
     private var displayArmed = true
     private var sleepArmed = true
@@ -237,6 +239,14 @@ final class KeepAwake: @unchecked Sendable {
         return enforce()
     }
 
+    /// Display off right away, in any mode; in Awake the Mac keeps running. Any input turns it back on.
+    func turnDisplayOff() -> State {
+        displayOffAt = Date()
+        let state = enforce()   // release the display assertion first, otherwise it may light the display again
+        backend.sleepDisplay()
+        return state
+    }
+
     func set(keepDisplayOn value: Bool) -> State {
         keepDisplayOn = value
         return enforce()
@@ -259,11 +269,13 @@ final class KeepAwake: @unchecked Sendable {
         var disabled: Bool?
         var overridden = false
         var inBag = false
+        // Input since the display was turned off by hand (or idle time unknown): back to the setting.
+        if let off = displayOffAt, (backend.idleSeconds() ?? 0) < Date().timeIntervalSince(off) { displayOffAt = nil }
         let wanted: [String]
         if on && !paused {
             let darkLid = lid && !backend.externalDisplay()   // with a monitor the Mac is in use, not put away
             inBag = darkLid && backend.onBattery() == true
-            wanted = Self.systemAssertionTypes + (darkLid || !keepDisplayOn ? [] : [Self.displayAssertionType])
+            wanted = Self.systemAssertionTypes + (darkLid || !keepDisplayOn || displayOffAt != nil ? [] : [Self.displayAssertionType])
             holdAssertions(wanted)
             disabled = enforceSleepDisabled(on: true, helper: helper)   // keep awake first, then save power
             enforcePowerMode(low: lowPowerWhenClosed && darkLid && helper)

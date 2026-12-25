@@ -48,7 +48,7 @@ The timer offers 15 minutes to 4 hours out of the box. Type your own in Settings
 
 - **Three modes**: **Awake**, **Normal** and **Sleep**, switched with one click in the menu.
 - **Awake**: the Mac never sleeps, not even with the lid closed. The status line shows what the system really reports and the app reverts it if something else resets the setting.
-- **Display off, Mac on**: switch off **Keep Display On** and in Awake mode the display turns off as set in System Settings while the Mac keeps running, on battery and charger.
+- **Display off, Mac on**: switch off **Keep Display On** and in Awake mode the display turns off as set in System Settings while the Mac keeps running, on battery and charger. The display button in the menu footer turns it off right away, until the next key press or mouse movement.
 - **Timer** (optional, switch it on in Settings): keep the current mode for a while, then switch to **Normal** or **Sleep**. Pick from up to six durations of your own (default 15 minutes to 4 hours), or set a time of day (**Until**; tomorrow if it has already passed). The minutes left appear next to the menu bar icon; switching the mode by hand or quitting cancels the timer.
 - **Sleep (force sleep)**: the Mac sleeps as if nobody had started `caffeinate`, regardless of which app holds a sleep block (video, screen sharing, `caffeinate -s`).
 - **Sleep with a monitor** (optional, off by default): in Sleep mode, closing the lid sleeps the Mac even with an external monitor connected, where macOS would keep running.

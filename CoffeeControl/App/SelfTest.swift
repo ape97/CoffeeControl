@@ -8,7 +8,7 @@ enum SelfTest {
         var failures: [String] = []
         var report: [String: Any] = [:]
         report["version"] = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
-        for symbol in [AppModel.menuBarSymbol, AppModel.menuBarSymbolOff]
+        for symbol in [AppModel.menuBarSymbol, AppModel.menuBarSymbolOff, AppModel.displayOffSymbol]
         where NSImage(systemSymbolName: symbol, accessibilityDescription: nil) == nil {
             failures.append("menu bar symbol missing: \(symbol)")
         }
@@ -371,6 +371,21 @@ enum SelfTest {
         s = k.set(keepDisplayOn: true)
         expect(s.fullyAwake && s.displayHeld, "display kept on again")
         _ = k.set(mode: .normal)
+
+        // Display off by hand: off once, the Mac stays awake; the next input brings "Keep Display On" back.
+        f = Fake(); f.idle = 1
+        k = make(f)
+        _ = k.set(mode: .awake)
+        f.log = []
+        s = k.turnDisplayOff()
+        expect(f.log == ["dark"] && s.fullyAwake && !s.displayHeld, "display off by hand, Mac awake: \(f.log)")
+        f.idle = 60; s = k.enforce()
+        expect(f.log == ["dark"] && s.fullyAwake && !s.displayHeld, "stays off without input: \(f.log)")
+        f.idle = 0; s = k.enforce()
+        expect(s.fullyAwake && s.displayHeld, "input → display kept on again")
+        _ = k.set(mode: .normal); f.idle = 1; f.log = []
+        s = k.turnDisplayOff()
+        expect(f.log == ["dark"] && !s.assertionsHeld && !f.sleepDisabled, "normal mode: only the display: \(f.log)")
 
         // Awake in a bag: lid closed, on battery, no monitor – all three, and only while really kept awake.
         f = Fake(); f.battery = true
