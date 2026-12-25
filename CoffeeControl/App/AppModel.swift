@@ -21,6 +21,7 @@ final class AppModel {
     private(set) var state = KeepAwake.State()
     private(set) var lowPowerWhenClosed: Bool
     private(set) var awakeOnBattery: Bool
+    private(set) var sleepWithMonitor: Bool
     private(set) var showTimer: Bool
     /// Password dialog in progress (setting up/removing the helper rule).
     private(set) var isBusy = false
@@ -60,6 +61,7 @@ final class AppModel {
         keepAwake = Runtime.headless ? KeepAwake(defaults: AppModel.scratchDefaults(), backend: .inert) : KeepAwake(defaults: .standard)
         lowPowerWhenClosed = keepAwake.lowPowerWhenClosed
         awakeOnBattery = keepAwake.awakeOnBattery
+        sleepWithMonitor = keepAwake.sleepWithMonitor
         showTimer = keepAwake.showTimer
         timerChoices = keepAwake.timerChoices
         guard !Runtime.headless else { return }
@@ -108,6 +110,11 @@ final class AppModel {
     func setAwakeOnBattery(_ value: Bool) {
         awakeOnBattery = value
         perform { $0.set(awakeOnBattery: value) }
+    }
+
+    func setSleepWithMonitor(_ value: Bool) {
+        sleepWithMonitor = value
+        perform { $0.set(sleepWithMonitor: value) }
     }
 
     /// Hiding the timer section also cancels a running timer – nothing should count down out of sight.

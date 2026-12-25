@@ -345,6 +345,32 @@ enum SelfTest {
         _ = k.enforce()
         expect(f.log.isEmpty, "lid closed with external display → unchanged: \(f.log)")
 
+        // Option on: closing the lid sleeps with an external monitor too, blocked or not – once per closing, so the Mac
+        // can be woken and used with the lid closed.
+        f = Fake(); f.external = true
+        k = make(f)
+        _ = k.set(sleepWithMonitor: true)
+        _ = k.set(mode: .sleep)
+        expect(f.log.isEmpty, "monitor option: lid open → nothing: \(f.log)")
+        f.lid = true
+        _ = k.enforce(); _ = k.enforce()
+        expect(f.log == ["sleepnow"], "monitor option: lid closed → sleep once: \(f.log)")
+        f.lid = false; _ = k.enforce(); f.blockers = (true, true); f.lid = true; f.log = []
+        _ = k.enforce(); _ = k.enforce()
+        expect(f.log == ["endcaffeinate", "sleepnow"], "monitor option: closed again despite blockers → sleep once: \(f.log)")
+        // Lid already closed: neither switching to Sleep nor launching the app counts as closing it.
+        f.blockers = (false, false); f.log = []
+        _ = k.set(mode: .normal); _ = k.set(mode: .sleep)
+        expect(f.log.isEmpty, "monitor option: switching mode while closed → nothing: \(f.log)")
+        k = make(f)
+        k.sleepWithMonitor = true
+        _ = k.set(mode: .sleep)
+        expect(f.log.isEmpty, "monitor option: launched while closed → nothing: \(f.log)")
+        // Only Sleep mode: Normal leaves closing the lid to macOS.
+        _ = k.set(mode: .normal)
+        f.lid = false; _ = k.enforce(); f.lid = true; _ = k.enforce()
+        expect(f.log.isEmpty, "monitor option: normal mode → nothing: \(f.log)")
+
         // Lid open: sleep timeouts (charger 10/1 min → display after 10, sleep after 11 min) despite foreign assertions.
         f = Fake(); f.blockers = (true, true)
         k = make(f)

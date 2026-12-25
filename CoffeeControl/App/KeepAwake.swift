@@ -25,7 +25,8 @@ import notify
 /// longer count. With the lid closed the Mac sleeps immediately (`pmset sleepnow`, like "Sleep" in the Apple menu – overrides every
 /// assertion except `disablesleep`); with the lid open Coffee Control reproduces the sleep timeouts from System Settings itself
 /// (idle time `HIDIdleTime`, `displaysleep`/`sleep` per power source) – only while foreign assertions exist,
-/// otherwise macOS handles it. With an external monitor and the lid closed everything stays as macOS does it.
+/// otherwise macOS handles it. With an external monitor and the lid closed everything stays as macOS does it, unless
+/// `sleepWithMonitor` is on: then closing the lid sleeps the Mac once, and it can be woken and used with the lid closed.
 /// Exception `PreventSystemSleep` (`caffeinate -s`): on the charger not even `sleepnow` overrides
 /// this assertion (device test). So before sleeping Coffee Control ends the `caffeinate` processes holding it
 /// – only `caffeinate` itself, never the program that started it; newly started ones on the next attempt.
@@ -124,6 +125,7 @@ final class KeepAwake: @unchecked Sendable {
     init(defaults: UserDefaults, backend: Backend = .real) {
         self.defaults = defaults
         self.backend = backend
+        lidWasClosed = backend.lidClosed() == true   // launched with the lid closed: that is not closing it
         defaults.register(defaults: ["lowPowerWhenClosed": true, "awakeOnBattery": true])
     }
 
@@ -145,6 +147,12 @@ final class KeepAwake: @unchecked Sendable {
     var awakeOnBattery: Bool {
         get { defaults.bool(forKey: "awakeOnBattery") }
         set { defaults.set(newValue, forKey: "awakeOnBattery") }
+    }
+
+    /// Force-sleep mode: closing the lid also sleeps with an external monitor connected (default off).
+    var sleepWithMonitor: Bool {
+        get { defaults.bool(forKey: "sleepWithMonitor") }
+        set { defaults.set(newValue, forKey: "sleepWithMonitor") }
     }
 
     /// Timer section in the menu (default off: it only shows up for those who want it).
@@ -187,6 +195,11 @@ final class KeepAwake: @unchecked Sendable {
 
     func set(awakeOnBattery value: Bool) -> State {
         awakeOnBattery = value
+        return enforce()
+    }
+
+    func set(sleepWithMonitor value: Bool) -> State {
+        sleepWithMonitor = value
         return enforce()
     }
 
@@ -283,6 +296,11 @@ final class KeepAwake: @unchecked Sendable {
             return blocked
         }
         forcedSleepAt = nil
+        // External monitor: macOS keeps running with the lid closed. Only the closing itself counts, not every tick.
+        if lid && !lidWasClosed && sleepWithMonitor {
+            sleepNow(systemBlocked: blockers.system)
+            return blocked
+        }
         guard blocked, let idle = backend.idleSeconds(), let limits = idleTimeouts() else {
             displayArmed = true
             sleepArmed = true

@@ -101,7 +101,9 @@ interfaces most likely to change (`pmset` names and values, IORegistry keys).
   it checks whether someone reset `disablesleep` and reverts that.
 - **Normal**: no tick, no assertions, nothing changed on the system.
 - **Sleep**: foreign assertions are ignored and a foreign `disablesleep 1` is reset to 0. With the lid closed (no external
-  monitor) the Mac sleeps immediately (`pmset sleepnow`). With the lid open the app reproduces the sleep timeouts from System
+  monitor) the Mac sleeps immediately (`pmset sleepnow`). With an external monitor macOS keeps running, unless
+  **Lid Close Sleeps with Monitor** is on: then closing the lid sleeps the Mac once per closing, so it can be woken and
+  used with the lid closed. With the lid open the app reproduces the sleep timeouts from System
   Settings: idle time against `displaysleep`/`sleep` of the current power source, display off first, sleep at the earliest
   one minute later, and only while foreign assertions exist. On the charger even `sleepnow` does not override
   `PreventSystemSleep` (`caffeinate -s`), so the app ends the `caffeinate` processes holding it before sleeping.
