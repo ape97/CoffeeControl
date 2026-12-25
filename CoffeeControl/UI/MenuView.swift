@@ -104,7 +104,7 @@ struct MainPage: View {
     }
 }
 
-/// Timer: limits the current mode, then switches to Normal or Sleep. Both rows always stay in place;
+/// Timer: limits the current mode, then switches to Normal or Sleep. All rows always stay in place;
 /// only the note below appears while the timer runs.
 struct TimerModule: View {
     @Environment(AppModel.self) private var model
@@ -121,9 +121,18 @@ struct TimerModule: View {
             FlowRow(spacing: 6) {
                 TimerChip(title: "Off", selected: model.timerMinutes == nil, accent: false) { model.setTimer(nil) }
                 ForEach(model.timerChoices, id: \.self) { minutes in
-                    TimerChip(title: CoffeeTimer.short(minutes), selected: model.timerMinutes == minutes) { model.setTimer(minutes) }
+                    TimerChip(title: CoffeeTimer.short(minutes), selected: model.timerUntil == nil && model.timerMinutes == minutes) { model.setTimer(minutes) }
                         .demoTarget("timer-\(minutes)")
                 }
+            }
+            HStack(spacing: 8) {
+                SettingLabel(symbol: "clock", title: "Until", tint: .orange)
+                Spacer()
+                DatePicker("Until", selection: Binding(get: { model.untilTime }, set: { model.setUntilTime($0) }), displayedComponents: .hourAndMinute)
+                    .datePickerStyle(.stepperField)
+                    .labelsHidden()
+                    .fixedSize()
+                TimerChip(title: model.timerUntil == nil ? "Start" : "On", selected: model.timerUntil != nil) { model.startTimerUntil() }
             }
             HStack(spacing: 8) {
                 SettingLabel(symbol: "arrow.turn.down.right", title: "Then", tint: .gray)

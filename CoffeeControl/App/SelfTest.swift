@@ -72,6 +72,28 @@ enum SelfTest {
         model.setTimer(15)
         model.advanceTimer(by: 15 * 60)
         expect(model.state.mode == .sleep && model.timerMinutes == nil && model.minutesLeft == nil, "expires into the chosen mode")
+        // Until a time of day: later today, or tomorrow once it has passed (also at that very minute).
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        let day = utc.startOfDay(for: now), six = day.addingTimeInterval(18 * 3600)
+        expect(CoffeeTimer.next(six, after: day.addingTimeInterval(9 * 3600), calendar: utc) == six, "until: later today")
+        expect(CoffeeTimer.next(six, after: day.addingTimeInterval(20 * 3600), calendar: utc) == six.addingTimeInterval(86400), "until: tomorrow")
+        expect(CoffeeTimer.next(six, after: six, calendar: utc) == six.addingTimeInterval(86400), "until: never zero")
+        model.setMode(.awake)
+        model.setUntilTime(Date().addingTimeInterval(2 * 3600))
+        expect(model.timerMinutes == nil, "until: picking a time doesn't start")
+        model.startTimerUntil()
+        expect(model.timerUntil != nil && (119...120).contains(model.minutesLeft ?? 0), "until: starts: \(String(describing: model.minutesLeft))")
+        model.setUntilTime(Date().addingTimeInterval(3 * 3600))
+        expect((179...180).contains(model.minutesLeft ?? 0), "until: changed while running: \(String(describing: model.minutesLeft))")
+        model.advanceTimer(by: 3 * 3600)
+        expect(model.state.mode == .sleep && model.timerUntil == nil && model.minutesLeft == nil, "until: expires into the chosen mode")
+        model.setMode(.awake)
+        model.startTimerUntil()
+        model.setTimer(15)
+        expect(model.timerUntil == nil && model.minutesLeft == 15, "until: a duration replaces it")
+        model.setTimer(nil)
+
         let shown = model.showTimer
         model.setTimer(30)
         model.setShowTimer(false)

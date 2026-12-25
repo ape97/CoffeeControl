@@ -34,6 +34,10 @@ final class AppModel {
     /// Timer: the chosen duration in minutes (nil = off) and the preferred follow-up mode. Not stored – quitting
     /// or switching the mode by hand cancels it.
     private(set) var timerMinutes: Int?
+    /// Set while the timer runs until a time of day instead of for a duration.
+    private(set) var timerUntil: Date?
+    /// Time of day offered in the menu (only hour and minute count).
+    private(set) var untilTime = Calendar.current.date(bySettingHour: 18, minute: 0, second: 0, of: Date()) ?? Date()
     private(set) var timerThen: KeepAwake.Mode = .normal
     /// Whole minutes left, rounded up – changes once a minute and drives the menu bar title.
     private(set) var minutesLeft: Int?
@@ -274,8 +278,24 @@ final class AppModel {
 
     func setTimer(_ minutes: Int?) {
         timerMinutes = minutes
+        timerUntil = nil
         timerEnd = minutes.map { Date().addingTimeInterval(TimeInterval($0 * 60)) }
         scheduleCountdown()
+    }
+
+    /// Runs until the next time the clock shows `untilTime` – tomorrow if it has already passed today.
+    func startTimerUntil(now: Date = Date()) {
+        guard let end = CoffeeTimer.next(untilTime, after: now) else { return }
+        timerMinutes = CoffeeTimer.minutesLeft(until: end, now: now)
+        timerUntil = end
+        timerEnd = end
+        scheduleCountdown()
+    }
+
+    /// Changing the time while it runs moves the end.
+    func setUntilTime(_ time: Date) {
+        untilTime = time
+        if timerUntil != nil { startTimerUntil() }
     }
 
     func setTimerThen(_ mode: KeepAwake.Mode) {
@@ -373,6 +393,7 @@ final class AppModel {
             timerChoices = CoffeeTimer.sanitized(list.split(separator: ",").compactMap { Int($0) })
         }
         setupError = args.contains("--error") ? "visudo: syntax error" : nil
+        if args.contains("--until") { startTimerUntil() }
         // Performance check: the countdown runs from the start, `testStep` only moves it on.
         if Runtime.isStructureTest { setTimer(240) }
         if let minutes = Runtime.value(after: "--timer").flatMap(Int.init) {
@@ -405,6 +426,11 @@ enum CoffeeTimer {
     /// The moment the shown number drops next (the end itself for the last minute).
     static func nextChange(end: Date, now: Date) -> Date {
         end.addingTimeInterval(-TimeInterval(max(minutesLeft(until: end, now: now) - 1, 0) * 60))
+    }
+
+    /// The next moment the clock shows the hour and minute of `time`.
+    static func next(_ time: Date, after now: Date, calendar: Calendar = .current) -> Date? {
+        calendar.nextDate(after: now, matching: calendar.dateComponents([.hour, .minute], from: time), matchingPolicy: .nextTime)
     }
 
     static let defaultChoices = [15, 30, 60, 120, 240]
