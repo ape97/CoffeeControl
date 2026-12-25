@@ -372,6 +372,25 @@ enum SelfTest {
         expect(s.fullyAwake && s.displayHeld, "display kept on again")
         _ = k.set(mode: .normal)
 
+        // Awake in a bag: lid closed, on battery, no monitor – all three, and only while really kept awake.
+        f = Fake(); f.battery = true
+        k = make(f)
+        s = k.set(mode: .awake)
+        expect(!s.awakeInBag, "lid open → no warning")
+        f.lid = true; s = k.enforce()
+        expect(s.awakeInBag, "closed on battery → warning")
+        f.external = true; s = k.enforce()
+        expect(!s.awakeInBag, "closed with monitor → no warning")
+        f.external = false; f.battery = false; s = k.enforce()
+        expect(!s.awakeInBag, "closed on charger → no warning")
+        f.battery = true; s = k.enforce()
+        expect(s.awakeInBag, "unplugged while closed → warning")
+        s = k.set(awakeOnBattery: false)
+        expect(!s.awakeInBag, "paused on battery → no warning")
+        _ = k.set(awakeOnBattery: true)
+        s = k.set(mode: .normal)
+        expect(!s.awakeInBag, "normal → no warning")
+
         // State up to 1.0.x: the switch "enabled" becomes the mode.
         let legacy = AppModel.scratchDefaults()
         legacy.set(true, forKey: "enabled")

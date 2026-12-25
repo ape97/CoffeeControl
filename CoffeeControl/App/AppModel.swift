@@ -23,6 +23,7 @@ final class AppModel {
     private(set) var awakeOnBattery: Bool
     private(set) var keepDisplayOn: Bool
     private(set) var sleepWithMonitor: Bool
+    private(set) var warnWhenClosed: Bool
     private(set) var autoMode: Bool
     private(set) var modeWithMonitor: KeepAwake.Mode
     private(set) var modeWithoutMonitor: KeepAwake.Mode
@@ -74,6 +75,7 @@ final class AppModel {
         awakeOnBattery = keepAwake.awakeOnBattery
         keepDisplayOn = keepAwake.keepDisplayOn
         sleepWithMonitor = keepAwake.sleepWithMonitor
+        warnWhenClosed = keepAwake.warnWhenClosed
         autoMode = keepAwake.autoMode
         modeWithMonitor = keepAwake.autoMode(monitor: true)
         modeWithoutMonitor = keepAwake.autoMode(monitor: false)
@@ -142,6 +144,11 @@ final class AppModel {
     func setSleepWithMonitor(_ value: Bool) {
         sleepWithMonitor = value
         perform { $0.set(sleepWithMonitor: value) }
+    }
+
+    func setWarnWhenClosed(_ value: Bool) {
+        warnWhenClosed = value
+        keepAwake.warnWhenClosed = value
     }
 
     // MARK: Mode by monitor
@@ -248,6 +255,8 @@ final class AppModel {
     }
 
     private func apply(_ new: KeepAwake.State) {
+        // Sound, because nothing can be seen with the lid closed. Once per closing or unplugging, not on every tick.
+        if new.awakeInBag, !state.awakeInBag, warnWhenClosed { NSSound(named: "Sosumi")?.play() }
         if new != state { state = new }
         updateTimer()
     }

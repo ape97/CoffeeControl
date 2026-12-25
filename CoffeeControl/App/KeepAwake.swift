@@ -93,6 +93,8 @@ final class KeepAwake: @unchecked Sendable {
         var lowPowerActive = false
         /// Switch on, but on battery with "Also on Battery" off: the Mac sleeps normally.
         var pausedOnBattery = false
+        /// Kept awake with the lid closed on battery, without a monitor: in a bag the Mac gets warm and drains.
+        var awakeInBag = false
         /// Force-sleep mode: other processes currently hold assertions, Coffee Control overrides them.
         var blockersOverridden = false
 
@@ -186,6 +188,12 @@ final class KeepAwake: @unchecked Sendable {
 
     var monitorConnected: Bool { backend.externalDisplay() }
 
+    /// Warning sound when the Mac stays awake with the lid closed on battery (default off).
+    var warnWhenClosed: Bool {
+        get { defaults.bool(forKey: "warnWhenClosed") }
+        set { defaults.set(newValue, forKey: "warnWhenClosed") }
+    }
+
     /// Timer section in the menu (default off: it only shows up for those who want it).
     var showTimer: Bool {
         get { defaults.bool(forKey: "showTimer") }
@@ -250,9 +258,11 @@ final class KeepAwake: @unchecked Sendable {
         let lid = backend.lidClosed() == true
         var disabled: Bool?
         var overridden = false
+        var inBag = false
         let wanted: [String]
         if on && !paused {
             let darkLid = lid && !backend.externalDisplay()   // with a monitor the Mac is in use, not put away
+            inBag = darkLid && backend.onBattery() == true
             wanted = Self.systemAssertionTypes + (darkLid || !keepDisplayOn ? [] : [Self.displayAssertionType])
             holdAssertions(wanted)
             disabled = enforceSleepDisabled(on: true, helper: helper)   // keep awake first, then save power
@@ -272,7 +282,7 @@ final class KeepAwake: @unchecked Sendable {
         return State(mode: mode, assertionsHeld: Set(ids.keys) == Set(wanted) && !wanted.isEmpty,
                      displayHeld: ids[Self.displayAssertionType] != nil, sleepDisabled: disabled,
                      helperInstalled: helper, lidClosed: lid, lowPowerActive: savedPowerModes != nil, pausedOnBattery: paused,
-                     blockersOverridden: overridden)
+                     awakeInBag: inBag, blockersOverridden: overridden)
     }
 
     /// Undo everything Coffee Control set on the system (app quit, removing the helper rule).

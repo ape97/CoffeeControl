@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Second page in the menu: battery operation, display, low power mode on lid close, sleep with a monitor, mode by monitor, timer, helper rule, autostart and version.
+/// Second page in the menu: battery operation, display, low power mode on lid close, closed-lid warning, sleep with a monitor, mode by monitor, timer, helper rule, autostart and version.
 struct SettingsPage: View {
     @Environment(AppModel.self) private var model
     let back: () -> Void
@@ -52,6 +52,18 @@ struct SettingsPage: View {
                         .controlSize(.small)
                 }
                 SettingNote("Saves energy while the lid is closed without an external monitor; your setting returns when you open it.")
+            }
+
+            Module {
+                HStack {
+                    SettingLabel(symbol: "speaker.wave.2.fill", title: "Warn When Closed on Battery", tint: .red)
+                    Spacer()
+                    Toggle("Warn When Closed on Battery", isOn: Binding(get: { model.warnWhenClosed }, set: { model.setWarnWhenClosed($0) }))
+                        .labelsHidden()
+                        .toggleStyle(.setting)
+                        .controlSize(.small)
+                }
+                SettingNote("Plays a sound if the Mac stays awake with the lid closed on battery, before it gets warm in a bag.")
             }
 
             Module {
