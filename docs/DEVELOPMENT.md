@@ -107,7 +107,7 @@ interfaces most likely to change (`pmset` names and values, IORegistry keys).
   Settings: idle time against `displaysleep`/`sleep` of the current power source, display off first, sleep at the earliest
   one minute later, and only while foreign assertions exist. On the charger even `sleepnow` does not override
   `PreventSystemSleep` (`caffeinate -s`), so the app ends the `caffeinate` processes holding it before sleeping.
-- **Lid and power source** changes arrive as notifications (`kIOPMMessageClamshellStateChange`, `kIOPSNotifyPowerSource`), no polling. On closing, power modes per source are saved and written back exactly on opening; the built-in display is turned off while closed without an external monitor.
+- **Lid and power source** changes arrive as notifications (`kIOPMMessageClamshellStateChange`, `kIOPSNotifyPowerSource`), no polling. On closing without an external monitor, power modes per source are saved (written back exactly on opening) and the built-in display is turned off.
 - **Sleep rule**: `/etc/sudoers.d/coffeecontrol` (root:wheel 0440) is written to a temp file, validated with `visudo -cf`
   and only then moved into place, so a broken rule can never lock out `sudo`. `pmset` is called as `sudo -n`, and only
   calls from the fixed list in `App/SleepHelper.swift` are executed.

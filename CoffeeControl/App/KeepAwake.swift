@@ -12,7 +12,7 @@ import notify
 /// 2. Disable sleep in the kernel (`pmset -a disablesleep 1`, needs root): then the Mac does not sleep at all,
 ///    not even with the lid closed or on battery. This needs a one-time sudo rule for exactly these commands only
 ///    (`SleepHelper`). Whether it takes effect is reported by the kernel itself (`IOPMrootDomain` → `SleepDisabled`).
-/// 3. Optionally low power mode while the lid is closed (`pmset -c/-b powermode 1`): the user's values per power source
+/// 3. Optionally low power mode while the lid is closed without an external monitor (`pmset -c/-b powermode 1`): the user's values per power source
 ///    are saved beforehand and written back exactly as they were when the lid opens.
 /// 4. Optionally only on the charger (`awakeOnBattery` off): on battery Coffee Control pauses and the Mac sleeps
 ///    normally until power is connected again.
@@ -216,11 +216,11 @@ final class KeepAwake: @unchecked Sendable {
         var overridden = false
         let wanted: [String]
         if on && !paused {
-            let darkLid = lid && !backend.externalDisplay()
+            let darkLid = lid && !backend.externalDisplay()   // with a monitor the Mac is in use, not put away
             wanted = Self.systemAssertionTypes + (darkLid ? [] : [Self.displayAssertionType])
             holdAssertions(wanted)
             disabled = enforceSleepDisabled(on: true, helper: helper)   // keep awake first, then save power
-            enforcePowerMode(low: lowPowerWhenClosed && lid && helper)
+            enforcePowerMode(low: lowPowerWhenClosed && darkLid && helper)
             enforceDisplay(dark: darkLid)
         } else {
             wanted = []

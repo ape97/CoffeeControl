@@ -38,7 +38,7 @@ struct SettingsPage: View {
                         .toggleStyle(.setting)
                         .controlSize(.small)
                 }
-                SettingNote("Saves energy while the lid is closed; your setting returns when you open it.")
+                SettingNote("Saves energy while the lid is closed without an external monitor; your setting returns when you open it.")
             }
 
             Module {

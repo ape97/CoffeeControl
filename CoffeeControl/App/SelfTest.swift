@@ -298,6 +298,12 @@ enum SelfTest {
         f.lid = true; f.log = []
         _ = k.enforce()
         expect(!f.log.contains("dark") && f.displayOn, "external display stays on")
+        // … nor slow the Mac down while it is used on the monitor; unplugged with the lid closed, low power applies.
+        expect(f.modes == ["c": 2, "b": 0] && k.savedPowerModes == nil, "external display → no low power: \(f.modes)")
+        f.external = false; _ = k.enforce()
+        expect(f.modes == ["c": 1, "b": 1], "monitor unplugged while closed → low power: \(f.modes)")
+        f.external = true; _ = k.enforce()
+        expect(f.modes == ["c": 2, "b": 0] && k.savedPowerModes == nil, "monitor back → modes restored: \(f.modes)")
         _ = k.set(mode: .normal)
 
         // State up to 1.0.x: the switch "enabled" becomes the mode.

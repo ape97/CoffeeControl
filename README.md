@@ -51,7 +51,7 @@ The timer offers 15 minutes to 4 hours out of the box. Type your own in Settings
 - **Timer** (optional, switch it on in Settings): keep the current mode for a while, then switch to **Normal** or **Sleep**. Pick from up to six durations of your own (default 15 minutes to 4 hours). The minutes left appear next to the menu bar icon; switching the mode by hand or quitting cancels the timer.
 - **Sleep (force sleep)**: the Mac sleeps as if nobody had started `caffeinate`, regardless of which app holds a sleep block (video, screen sharing, `caffeinate -s`).
 - **Sleep with a monitor** (optional, off by default): in Sleep mode, closing the lid sleeps the Mac even with an external monitor connected, where macOS would keep running.
-- **Closed-lid comfort**: optional Low Power Mode while the lid is closed (your previous power modes are restored on opening) and the built-in display is switched off.
+- **Closed-lid comfort**: optional Low Power Mode while the lid is closed without an external monitor (your previous power modes are restored on opening) and the built-in display is switched off.
 - **Also on Battery** option: when off, the app pauses on battery and the Mac sleeps normally.
 - **Safe**: quitting restores everything; Normal mode changes nothing on the system.
 - **Update notice** (optional, off by default): once a day the app looks up the latest release on GitHub and shows
