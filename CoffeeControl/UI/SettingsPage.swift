@@ -1,12 +1,27 @@
 import SwiftUI
 
-/// Second page in the menu: battery operation, display, low power mode on lid close, closed-lid warning, sleep with a monitor, mode by monitor, timer, helper rule, autostart and version.
+/// Second page in the menu: battery operation, display, low power mode on lid close, closed-lid warning, external monitor (own page), timer, helper rule, autostart and version.
 struct SettingsPage: View {
     @Environment(AppModel.self) private var model
     let back: () -> Void
     @State private var launchAtLogin = LoginItem.isEnabled
+    @State private var showMonitor = Runtime.arguments.contains("--monitor")
 
     var body: some View {
+        if showMonitor {
+            MonitorPage { withAnimation(.snappy(duration: 0.25)) { showMonitor = false } }
+        } else {
+            page
+        }
+    }
+
+    /// What is switched on behind the "External Monitor" row.
+    private var monitorSummary: String {
+        let on = [model.sleepWithMonitor ? "Lid sleeps" : nil, model.autoMode ? "Auto mode" : nil].compactMap(\.self)
+        return on.isEmpty ? "Off" : on.joined(separator: " · ")
+    }
+
+    private var page: some View {
         VStack(spacing: 8) {
             HStack(spacing: 6) {
                 RoundIconButton(symbol: "chevron.left", size: 24, help: "Back", action: back)
@@ -69,9 +84,6 @@ struct SettingsPage: View {
                         .controlSize(.small)
                 }
                 SettingNote("Saves energy while the lid is closed without an external monitor; your setting returns when you open it.")
-            }
-
-            Module {
                 HStack {
                     SettingLabel(symbol: "speaker.wave.2.fill", title: "Warn When Closed on Battery", tint: .red)
                     Spacer()
@@ -84,31 +96,16 @@ struct SettingsPage: View {
             }
 
             Module {
-                HStack {
-                    SettingLabel(symbol: "display", title: "Lid Close Sleeps with Monitor", tint: .indigo)
-                    Spacer()
-                    Toggle("Lid Close Sleeps with Monitor", isOn: Binding(get: { model.sleepWithMonitor }, set: { model.setSleepWithMonitor($0) }))
-                        .labelsHidden()
-                        .toggleStyle(.setting)
-                        .controlSize(.small)
+                Button { withAnimation(.snappy(duration: 0.25)) { showMonitor = true } } label: {
+                    HStack {
+                        SettingLabel(symbol: "display", title: "External Monitor", tint: .indigo)
+                        Spacer()
+                        Text(monitorSummary).font(.system(size: 10.5)).foregroundStyle(.secondary)
+                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(.tertiary)
+                    }
+                    .contentShape(Rectangle())
                 }
-                SettingNote("In Sleep mode, closing the lid sleeps the Mac even with an external monitor connected.")
-            }
-
-            Module {
-                HStack {
-                    SettingLabel(symbol: "arrow.triangle.2.circlepath", title: "Switch Mode by Monitor", tint: .teal)
-                    Spacer()
-                    Toggle("Switch Mode by Monitor", isOn: Binding(get: { model.autoMode }, set: { model.setAutoMode($0) }))
-                        .labelsHidden()
-                        .toggleStyle(.setting)
-                        .controlSize(.small)
-                }
-                if model.autoMode {
-                    AutoModeRow(title: "With monitor", monitor: true, mode: model.modeWithMonitor)
-                    AutoModeRow(title: "Without monitor", monitor: false, mode: model.modeWithoutMonitor)
-                }
-                SettingNote("Switches when you connect or disconnect an external monitor. A mode you pick by hand stays until then; a running timer is not interrupted.")
+                .buttonStyle(.plain)
             }
 
             Module {
@@ -164,6 +161,51 @@ struct SettingsPage: View {
             .font(.system(size: 10.5))
             .foregroundStyle(.tertiary)
             .padding(.horizontal, 4)
+    }
+}
+
+/// Everything about external monitors, one level below the settings.
+private struct MonitorPage: View {
+    @Environment(AppModel.self) private var model
+    let back: () -> Void
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 6) {
+                RoundIconButton(symbol: "chevron.left", size: 24, help: "Back", action: back)
+                Text("External Monitor").font(.system(size: 13, weight: .semibold))
+                Spacer()
+            }
+            .padding(.horizontal, 2)
+
+            Module {
+                HStack {
+                    SettingLabel(symbol: "laptopcomputer", title: "Sleep When Lid Closes", tint: .indigo)
+                    Spacer()
+                    Toggle("Sleep When Lid Closes", isOn: Binding(get: { model.sleepWithMonitor }, set: { model.setSleepWithMonitor($0) }))
+                        .labelsHidden()
+                        .toggleStyle(.setting)
+                        .controlSize(.small)
+                }
+                SettingNote("In Sleep mode, closing the lid sleeps the Mac even with an external monitor connected.")
+            }
+
+            Module {
+                HStack {
+                    SettingLabel(symbol: "arrow.triangle.2.circlepath", title: "Switch Mode Automatically", tint: .teal)
+                    Spacer()
+                    Toggle("Switch Mode Automatically", isOn: Binding(get: { model.autoMode }, set: { model.setAutoMode($0) }))
+                        .labelsHidden()
+                        .toggleStyle(.setting)
+                        .controlSize(.small)
+                }
+                if model.autoMode {
+                    AutoModeRow(title: "With monitor", monitor: true, mode: model.modeWithMonitor)
+                    AutoModeRow(title: "Without monitor", monitor: false, mode: model.modeWithoutMonitor)
+                }
+                SettingNote("Switches when you connect or disconnect an external monitor. A mode you pick by hand stays until then; a running timer is not interrupted.")
+            }
+        }
     }
 }
 

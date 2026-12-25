@@ -102,7 +102,7 @@ To uninstall, remove the sleep rule under Settings → **Sleep Rule** → **Remo
 
 - Click the menu bar item and pick a mode: **Awake**, **Normal** or **Sleep**.
 - **Timer**: switch it on under Settings → **Timer**, then pick a duration in the menu, or a time under **Until** and **Start**, and what follows (**Then Normal** or **Sleep**); **Off** cancels it. Add or remove durations under Settings → **Timer**.
-- Settings (gear icon): **Also on Battery**, **Keep Display On**, **Low Power Mode When Closed**, **Warn When Closed on Battery**, **Lid Close Sleeps with Monitor**, **Switch Mode by Monitor**, **Timer** with its durations, the sleep rule, **Check for Updates** and **Open at Login**.
+- Settings (gear icon): **Also on Battery**, **Keep Display On**, **Low Power Mode When Closed**, **Warn When Closed on Battery**, **External Monitor** (**Sleep When Lid Closes**, **Switch Mode Automatically**), **Timer** with its durations, the sleep rule, **Check for Updates** and **Open at Login**.
 - **Updates**: with **Check for Updates** on, a new version appears in the menu. **Download** opens the release page; replace the
   app in `/Applications` with the new one. Your settings and the sleep rule stay.
 - Quit with the power button in the menu footer; everything the app changed is restored.

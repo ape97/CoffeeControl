@@ -47,7 +47,7 @@ The app binary (`CoffeeControl.app/Contents/MacOS/CoffeeControl`) understands a 
   `--off` (Normal mode), `--blocked` (foreign sleep blocks present), `--nohelper` (no sleep rule), `--closed` (lid closed),
   `--battery` (paused on battery), `--error` (setup error shown), `--timer <minutes> --left <minutes>` (running timer,
   `--then-sleep` for Then Sleep), `--times a,b,c` (own durations in minutes), `--no-timer` (timer switched off),
-  `--max-height <points>` (settings list scrolls, as on a small display), `--until` (timer running until 18:00), `--auto-mode` (mode by monitor switched on), `--display-off` (Keep Display On switched off), `--draft <text>` (text typed into the duration field), `--update <version>` (pretends a newer release exists).
+  `--max-height <points>` (settings list scrolls, as on a small display), `--until` (timer running until 18:00), `--monitor` (External Monitor page, with `--settings`), `--auto-mode` (mode by monitor switched on), `--display-off` (Keep Display On switched off), `--draft <text>` (text typed into the duration field), `--update <version>` (pretends a newer release exists).
 - `--demo` (with `--snapshot`) uses invented data, so screenshots never show your own system.
 - `--selftest <file.json>` runs the logic tests of the mode machine and writes the result as JSON.
 - `--structuretest <file.json>` checks that menu updates stay structurally quiet (otherwise macOS keeps resetting the pointer) and writes the result as JSON.
@@ -102,7 +102,7 @@ interfaces most likely to change (`pmset` names and values, IORegistry keys).
 - **Normal**: no tick, no assertions, nothing changed on the system.
 - **Sleep**: foreign assertions are ignored and a foreign `disablesleep 1` is reset to 0. With the lid closed (no external
   monitor) the Mac sleeps immediately (`pmset sleepnow`). With an external monitor macOS keeps running, unless
-  **Lid Close Sleeps with Monitor** is on: then closing the lid sleeps the Mac once per closing, so it can be woken and
+  **Sleep When Lid Closes** (Settings → **External Monitor**) is on: then closing the lid sleeps the Mac once per closing, so it can be woken and
   used with the lid closed. With the lid open the app reproduces the sleep timeouts from System
   Settings: idle time against `displaysleep`/`sleep` of the current power source, display off first, sleep at the earliest
   one minute later, and only while foreign assertions exist. On the charger even `sleepnow` does not override
