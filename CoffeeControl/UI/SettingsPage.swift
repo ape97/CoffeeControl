@@ -16,6 +16,23 @@ struct SettingsPage: View {
             }
             .padding(.horizontal, 2)
 
+            // The list is taller than a small MacBook display: scroll there instead of running off the screen.
+            ScrollView {
+                VStack(spacing: 8) { settings }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(maxHeight: maxHeight)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// Room for the menu bar, the header and the footer; snapshots show the whole page.
+    private var maxHeight: CGFloat {
+        if let height = Runtime.value(after: "--max-height").flatMap(Double.init) { return height }
+        return Runtime.isSnapshot ? .infinity : (NSScreen.main?.visibleFrame.height ?? 800) - 110
+    }
+
+    @ViewBuilder private var settings: some View {
             Module {
                 HStack {
                     SettingLabel(symbol: "battery.75percent", title: "Also on Battery", tint: .green)
@@ -147,7 +164,6 @@ struct SettingsPage: View {
             .font(.system(size: 10.5))
             .foregroundStyle(.tertiary)
             .padding(.horizontal, 4)
-        }
     }
 }
 
