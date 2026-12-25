@@ -21,6 +21,7 @@ final class AppModel {
     private(set) var state = KeepAwake.State()
     private(set) var lowPowerWhenClosed: Bool
     private(set) var awakeOnBattery: Bool
+    private(set) var keepDisplayOn: Bool
     private(set) var sleepWithMonitor: Bool
     private(set) var showTimer: Bool
     /// Password dialog in progress (setting up/removing the helper rule).
@@ -61,6 +62,7 @@ final class AppModel {
         keepAwake = Runtime.headless ? KeepAwake(defaults: AppModel.scratchDefaults(), backend: .inert) : KeepAwake(defaults: .standard)
         lowPowerWhenClosed = keepAwake.lowPowerWhenClosed
         awakeOnBattery = keepAwake.awakeOnBattery
+        keepDisplayOn = keepAwake.keepDisplayOn
         sleepWithMonitor = keepAwake.sleepWithMonitor
         showTimer = keepAwake.showTimer
         timerChoices = keepAwake.timerChoices
@@ -110,6 +112,11 @@ final class AppModel {
     func setAwakeOnBattery(_ value: Bool) {
         awakeOnBattery = value
         perform { $0.set(awakeOnBattery: value) }
+    }
+
+    func setKeepDisplayOn(_ value: Bool) {
+        keepDisplayOn = value
+        perform { $0.set(keepDisplayOn: value) }
     }
 
     func setSleepWithMonitor(_ value: Bool) {
@@ -302,6 +309,7 @@ final class AppModel {
                                 lidClosed: args.contains("--closed"), lowPowerActive: on && args.contains("--closed"), pausedOnBattery: paused,
                                 blockersOverridden: args.contains("--blocked"))
         if paused { awakeOnBattery = false }
+        if args.contains("--display-off") { keepDisplayOn = false }
         // Snapshots show the configured app: timer section on.
         showTimer = !args.contains("--no-timer")
         if let list = Runtime.value(after: "--times") {

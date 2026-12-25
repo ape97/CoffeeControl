@@ -47,7 +47,7 @@ The app binary (`CoffeeControl.app/Contents/MacOS/CoffeeControl`) understands a 
   `--off` (Normal mode), `--blocked` (foreign sleep blocks present), `--nohelper` (no sleep rule), `--closed` (lid closed),
   `--battery` (paused on battery), `--error` (setup error shown), `--timer <minutes> --left <minutes>` (running timer,
   `--then-sleep` for Then Sleep), `--times a,b,c` (own durations in minutes), `--no-timer` (timer switched off),
-  `--draft <text>` (text typed into the duration field), `--update <version>` (pretends a newer release exists).
+  `--display-off` (Keep Display On switched off), `--draft <text>` (text typed into the duration field), `--update <version>` (pretends a newer release exists).
 - `--demo` (with `--snapshot`) uses invented data, so screenshots never show your own system.
 - `--selftest <file.json>` runs the logic tests of the mode machine and writes the result as JSON.
 - `--structuretest <file.json>` checks that menu updates stay structurally quiet (otherwise macOS keeps resetting the pointer) and writes the result as JSON.

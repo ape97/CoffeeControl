@@ -99,6 +99,7 @@ struct MainPage: View {
         if !state.assertionsHeld { return ("Could not block sleep", .red) }
         if state.sleepDisabled != true { return ("Lid open only – closing it still sleeps", .orange) }
         if state.lowPowerActive { return ("Awake with lid closed · Low Power on", .green) }
+        if !model.keepDisplayOn { return ("Never sleeps · lid closed too · display may turn off", .green) }
         return ("Never sleeps · lid closed too", .green)
     }
 }

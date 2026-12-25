@@ -83,6 +83,8 @@ final class KeepAwake: @unchecked Sendable {
     struct State: Equatable {
         var mode = Mode.normal
         var assertionsHeld = false
+        /// The display is kept on as well.
+        var displayHeld = false
         /// Kernel value; nil = not readable.
         var sleepDisabled: Bool?
         var helperInstalled = false
@@ -126,7 +128,7 @@ final class KeepAwake: @unchecked Sendable {
         self.defaults = defaults
         self.backend = backend
         lidWasClosed = backend.lidClosed() == true   // launched with the lid closed: that is not closing it
-        defaults.register(defaults: ["lowPowerWhenClosed": true, "awakeOnBattery": true])
+        defaults.register(defaults: ["lowPowerWhenClosed": true, "awakeOnBattery": true, "keepDisplayOn": true])
     }
 
     /// Stored mode (survives app and Mac restarts); up to 1.0.x a switch "enabled".
@@ -153,6 +155,12 @@ final class KeepAwake: @unchecked Sendable {
     var sleepWithMonitor: Bool {
         get { defaults.bool(forKey: "sleepWithMonitor") }
         set { defaults.set(newValue, forKey: "sleepWithMonitor") }
+    }
+
+    /// Awake also keeps the display on (default). Off: the display follows the timeout in System Settings, the Mac stays awake.
+    var keepDisplayOn: Bool {
+        get { defaults.bool(forKey: "keepDisplayOn") }
+        set { defaults.set(newValue, forKey: "keepDisplayOn") }
     }
 
     /// Timer section in the menu (default off: it only shows up for those who want it).
@@ -198,6 +206,11 @@ final class KeepAwake: @unchecked Sendable {
         return enforce()
     }
 
+    func set(keepDisplayOn value: Bool) -> State {
+        keepDisplayOn = value
+        return enforce()
+    }
+
     func set(sleepWithMonitor value: Bool) -> State {
         sleepWithMonitor = value
         return enforce()
@@ -217,7 +230,7 @@ final class KeepAwake: @unchecked Sendable {
         let wanted: [String]
         if on && !paused {
             let darkLid = lid && !backend.externalDisplay()   // with a monitor the Mac is in use, not put away
-            wanted = Self.systemAssertionTypes + (darkLid ? [] : [Self.displayAssertionType])
+            wanted = Self.systemAssertionTypes + (darkLid || !keepDisplayOn ? [] : [Self.displayAssertionType])
             holdAssertions(wanted)
             disabled = enforceSleepDisabled(on: true, helper: helper)   // keep awake first, then save power
             enforcePowerMode(low: lowPowerWhenClosed && darkLid && helper)
@@ -233,7 +246,8 @@ final class KeepAwake: @unchecked Sendable {
         // Lid open: wake the display (it was turned off by us or by the lid closing).
         if on && lidWasClosed && !lid { backend.wakeDisplay() }
         lidWasClosed = lid
-        return State(mode: mode, assertionsHeld: Set(ids.keys) == Set(wanted) && !wanted.isEmpty, sleepDisabled: disabled,
+        return State(mode: mode, assertionsHeld: Set(ids.keys) == Set(wanted) && !wanted.isEmpty,
+                     displayHeld: ids[Self.displayAssertionType] != nil, sleepDisabled: disabled,
                      helperInstalled: helper, lidClosed: lid, lowPowerActive: savedPowerModes != nil, pausedOnBattery: paused,
                      blockersOverridden: overridden)
     }
@@ -336,7 +350,7 @@ final class KeepAwake: @unchecked Sendable {
         return timeouts?.values[backend.onBattery() == true ? "b" : "c"]
     }
 
-    /// Hold exactly the desired assertions (with the lid closed without the display assertion).
+    /// Hold exactly the desired assertions (without the display assertion if the display may turn off).
     private func holdAssertions(_ types: [String]) {
         for (type, id) in ids where !types.contains(type) {
             IOPMAssertionRelease(id)

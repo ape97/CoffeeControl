@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Second page in the menu: battery operation, low power mode on lid close, sleep with a monitor, timer, helper rule, autostart and version.
+/// Second page in the menu: battery operation, display, low power mode on lid close, sleep with a monitor, timer, helper rule, autostart and version.
 struct SettingsPage: View {
     @Environment(AppModel.self) private var model
     let back: () -> Void
@@ -27,6 +27,19 @@ struct SettingsPage: View {
                 }
                 SettingNote(model.awakeOnBattery ? "Stays awake on battery too, until the battery runs low."
                             : "On battery the Mac sleeps normally until you plug it in.")
+            }
+
+            Module {
+                HStack {
+                    SettingLabel(symbol: "sun.max.fill", title: "Keep Display On", tint: .orange)
+                    Spacer()
+                    Toggle("Keep Display On", isOn: Binding(get: { model.keepDisplayOn }, set: { model.setKeepDisplayOn($0) }))
+                        .labelsHidden()
+                        .toggleStyle(.setting)
+                        .controlSize(.small)
+                }
+                SettingNote(model.keepDisplayOn ? "In Awake mode the display stays on too."
+                            : "In Awake mode the display turns off as set in System Settings; the Mac keeps running, on battery and charger.")
             }
 
             Module {

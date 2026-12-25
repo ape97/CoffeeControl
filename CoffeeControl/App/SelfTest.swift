@@ -306,6 +306,20 @@ enum SelfTest {
         expect(f.modes == ["c": 2, "b": 0] && k.savedPowerModes == nil, "monitor back → modes restored: \(f.modes)")
         _ = k.set(mode: .normal)
 
+        // Display may turn off: only the display assertion goes, the Mac stays awake – on the charger and on battery.
+        f = Fake()
+        k = make(f)
+        s = k.set(mode: .awake)
+        expect(s.displayHeld, "display kept on by default")
+        s = k.set(keepDisplayOn: false)
+        expect(s.fullyAwake && !s.displayHeld, "display released, Mac awake (charger)")
+        f.battery = true
+        s = k.enforce()
+        expect(s.fullyAwake && !s.displayHeld, "display released, Mac awake (battery)")
+        s = k.set(keepDisplayOn: true)
+        expect(s.fullyAwake && s.displayHeld, "display kept on again")
+        _ = k.set(mode: .normal)
+
         // State up to 1.0.x: the switch "enabled" becomes the mode.
         let legacy = AppModel.scratchDefaults()
         legacy.set(true, forKey: "enabled")
