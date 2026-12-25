@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Second page in the menu: battery operation, display, low power mode on lid close, sleep with a monitor, timer, helper rule, autostart and version.
+/// Second page in the menu: battery operation, display, low power mode on lid close, sleep with a monitor, mode by monitor, timer, helper rule, autostart and version.
 struct SettingsPage: View {
     @Environment(AppModel.self) private var model
     let back: () -> Void
@@ -68,6 +68,22 @@ struct SettingsPage: View {
 
             Module {
                 HStack {
+                    SettingLabel(symbol: "arrow.triangle.2.circlepath", title: "Switch Mode by Monitor", tint: .teal)
+                    Spacer()
+                    Toggle("Switch Mode by Monitor", isOn: Binding(get: { model.autoMode }, set: { model.setAutoMode($0) }))
+                        .labelsHidden()
+                        .toggleStyle(.setting)
+                        .controlSize(.small)
+                }
+                if model.autoMode {
+                    AutoModeRow(title: "With monitor", monitor: true, mode: model.modeWithMonitor)
+                    AutoModeRow(title: "Without monitor", monitor: false, mode: model.modeWithoutMonitor)
+                }
+                SettingNote("Switches when you connect or disconnect an external monitor. A mode you pick by hand stays until then; a running timer is not interrupted.")
+            }
+
+            Module {
+                HStack {
                     SettingLabel(symbol: "timer", title: "Timer", tint: .orange)
                     Spacer()
                     Toggle("Timer", isOn: Binding(get: { model.showTimer }, set: { model.setShowTimer($0) }))
@@ -119,6 +135,29 @@ struct SettingsPage: View {
             .font(.system(size: 10.5))
             .foregroundStyle(.tertiary)
             .padding(.horizontal, 4)
+        }
+    }
+}
+
+private struct AutoModeRow: View {
+    @Environment(AppModel.self) private var model
+    let title: String
+    let monitor: Bool
+    let mode: KeepAwake.Mode
+
+    var body: some View {
+        HStack {
+            Text(title).font(.system(size: 11))
+            Spacer()
+            Picker(title, selection: Binding(get: { mode }, set: { model.setAutoMode($0, monitor: monitor) })) {
+                Text("Awake").tag(KeepAwake.Mode.awake)
+                Text("Normal").tag(KeepAwake.Mode.normal)
+                Text("Sleep").tag(KeepAwake.Mode.sleep)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .controlSize(.small)
+            .fixedSize()
         }
     }
 }

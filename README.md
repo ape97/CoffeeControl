@@ -52,6 +52,7 @@ The timer offers 15 minutes to 4 hours out of the box. Type your own in Settings
 - **Timer** (optional, switch it on in Settings): keep the current mode for a while, then switch to **Normal** or **Sleep**. Pick from up to six durations of your own (default 15 minutes to 4 hours). The minutes left appear next to the menu bar icon; switching the mode by hand or quitting cancels the timer.
 - **Sleep (force sleep)**: the Mac sleeps as if nobody had started `caffeinate`, regardless of which app holds a sleep block (video, screen sharing, `caffeinate -s`).
 - **Sleep with a monitor** (optional, off by default): in Sleep mode, closing the lid sleeps the Mac even with an external monitor connected, where macOS would keep running.
+- **Mode by monitor** (optional, off by default): pick a mode for with and without an external monitor, e.g. Awake at the desk and Normal on the go. A mode picked by hand stays until the monitor changes; a running timer is not interrupted.
 - **Closed-lid comfort**: optional Low Power Mode while the lid is closed without an external monitor (your previous power modes are restored on opening) and the built-in display is switched off.
 - **Also on Battery** option: when off, the app pauses on battery and the Mac sleeps normally.
 - **Safe**: quitting restores everything; Normal mode changes nothing on the system.
@@ -100,7 +101,7 @@ To uninstall, remove the sleep rule under Settings → **Sleep Rule** → **Remo
 
 - Click the menu bar item and pick a mode: **Awake**, **Normal** or **Sleep**.
 - **Timer**: switch it on under Settings → **Timer**, then pick a duration in the menu and what follows (**Then Normal** or **Sleep**); **Off** cancels it. Add or remove durations under Settings → **Timer**.
-- Settings (gear icon): **Also on Battery**, **Keep Display On**, **Low Power Mode When Closed**, **Lid Close Sleeps with Monitor**, **Timer** with its durations, the sleep rule, **Check for Updates** and **Open at Login**.
+- Settings (gear icon): **Also on Battery**, **Keep Display On**, **Low Power Mode When Closed**, **Lid Close Sleeps with Monitor**, **Switch Mode by Monitor**, **Timer** with its durations, the sleep rule, **Check for Updates** and **Open at Login**.
 - **Updates**: with **Check for Updates** on, a new version appears in the menu. **Download** opens the release page; replace the
   app in `/Applications` with the new one. Your settings and the sleep rule stay.
 - Quit with the power button in the menu footer; everything the app changed is restored.

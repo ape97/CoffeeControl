@@ -23,6 +23,9 @@ final class AppModel {
     private(set) var awakeOnBattery: Bool
     private(set) var keepDisplayOn: Bool
     private(set) var sleepWithMonitor: Bool
+    private(set) var autoMode: Bool
+    private(set) var modeWithMonitor: KeepAwake.Mode
+    private(set) var modeWithoutMonitor: KeepAwake.Mode
     private(set) var showTimer: Bool
     /// Password dialog in progress (setting up/removing the helper rule).
     private(set) var isBusy = false
@@ -50,6 +53,9 @@ final class AppModel {
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var timerEnd: Date?
     @ObservationIgnored private var countdown: Timer?
+    @ObservationIgnored private var monitorCheck: Timer?
+    /// Monitors vanish for a moment on waking and when the lid closes: switch only once things have settled.
+    static let monitorSettle: TimeInterval = 5
 
     /// Incremented once the menu window has closed (resets sub-pages and lists).
     private(set) var menuGeneration = 0
@@ -64,6 +70,9 @@ final class AppModel {
         awakeOnBattery = keepAwake.awakeOnBattery
         keepDisplayOn = keepAwake.keepDisplayOn
         sleepWithMonitor = keepAwake.sleepWithMonitor
+        autoMode = keepAwake.autoMode
+        modeWithMonitor = keepAwake.autoMode(monitor: true)
+        modeWithoutMonitor = keepAwake.autoMode(monitor: false)
         showTimer = keepAwake.showTimer
         timerChoices = keepAwake.timerChoices
         guard !Runtime.headless else { return }
@@ -80,8 +89,15 @@ final class AppModel {
         })
         // Run-loop timers stand still while the Mac sleeps: after waking, catch up with the wall clock.
         observers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { AppModel.shared.scheduleCountdown() }
+            MainActor.assumeIsolated {
+                AppModel.shared.scheduleCountdown()
+                AppModel.shared.scheduleMonitorCheck()
+            }
         })
+        observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { AppModel.shared.scheduleMonitorCheck() }
+        })
+        scheduleMonitorCheck()
     }
 
     static func scratchDefaults() -> UserDefaults {
@@ -122,6 +138,46 @@ final class AppModel {
     func setSleepWithMonitor(_ value: Bool) {
         sleepWithMonitor = value
         perform { $0.set(sleepWithMonitor: value) }
+    }
+
+    // MARK: Mode by monitor
+
+    /// Switching it on applies the matching mode right away.
+    func setAutoMode(_ value: Bool) {
+        autoMode = value
+        keepAwake.autoMode = value
+        applyAutoMode()
+    }
+
+    func setAutoMode(_ mode: KeepAwake.Mode, monitor: Bool) {
+        if monitor { modeWithMonitor = mode } else { modeWithoutMonitor = mode }
+        keepAwake.setAutoMode(mode, monitor: monitor)
+        if monitor == keepAwake.monitorConnected { applyAutoMode() }
+    }
+
+    private func applyAutoMode() {
+        keepAwake.lastMonitor = nil
+        monitorSettled(connected: keepAwake.monitorConnected)
+    }
+
+    private func scheduleMonitorCheck() {
+        monitorCheck?.invalidate()
+        monitorCheck = nil
+        guard autoMode else { return }
+        let t = Timer(timeInterval: Self.monitorSettle, repeats: false) { _ in
+            MainActor.assumeIsolated { AppModel.shared.monitorSettled(connected: AppModel.shared.keepAwake.monitorConnected) }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        monitorCheck = t
+    }
+
+    /// Only a change switches. A running timer was started by hand and wins: the change is noted but doesn't switch.
+    func monitorSettled(connected: Bool) {
+        guard autoMode, connected != keepAwake.lastMonitor else { return }
+        keepAwake.lastMonitor = connected
+        let mode = connected ? modeWithMonitor : modeWithoutMonitor
+        guard timerEnd == nil, mode != state.mode else { return }
+        switchMode(mode)
     }
 
     /// Hiding the timer section also cancels a running timer – nothing should count down out of sight.
@@ -310,6 +366,7 @@ final class AppModel {
                                 blockersOverridden: args.contains("--blocked"))
         if paused { awakeOnBattery = false }
         if args.contains("--display-off") { keepDisplayOn = false }
+        autoMode = args.contains("--auto-mode")
         // Snapshots show the configured app: timer section on.
         showTimer = !args.contains("--no-timer")
         if let list = Runtime.value(after: "--times") {

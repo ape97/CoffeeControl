@@ -16,6 +16,7 @@ enum SelfTest {
         checkLogic(&failures)
         checkTimer(&failures)
         checkTimerRuns(&failures)
+        checkAutoMode(&failures)
         failures += UpdateCheck.selfTest()
         // Only read the real system.
         if KeepAwake.rootDomainBool("SleepDisabled") == nil { failures.append("IOPMrootDomain SleepDisabled not readable") }
@@ -111,6 +112,35 @@ enum SelfTest {
         wait(4)
         expect(model.state.mode == .sleep && model.timerMinutes == nil && model.minutesLeft == nil,
                "expires by itself: \(model.state.mode) \(String(describing: model.minutesLeft))")
+        model.setMode(before)
+    }
+
+    /// Mode by monitor on the (stand-in) model, which has no monitor: a change switches once, by hand and the timer win.
+    private static func checkAutoMode(_ failures: inout [String]) {
+        func expect(_ ok: Bool, _ what: String) { if !ok { failures.append("auto mode: \(what)") } }
+        let model = AppModel.shared
+        let before = model.state.mode
+        model.setMode(.sleep)
+        model.monitorSettled(connected: true)
+        expect(model.state.mode == .sleep, "off → never switches")
+        model.setAutoMode(true)
+        expect(model.state.mode == .normal, "switching it on applies the mode without monitor")
+        model.monitorSettled(connected: true)
+        expect(model.state.mode == .awake, "monitor connected → awake")
+        model.setMode(.sleep)
+        model.monitorSettled(connected: true)
+        expect(model.state.mode == .sleep, "chosen by hand stays while nothing changes")
+        model.monitorSettled(connected: false)
+        expect(model.state.mode == .normal, "monitor disconnected → normal")
+        model.setAutoMode(.sleep, monitor: false)
+        expect(model.state.mode == .sleep, "changing the current situation's mode applies it")
+        model.setAutoMode(.normal, monitor: true)
+        expect(model.state.mode == .sleep, "changing the other one doesn't")
+        model.setMode(.awake)
+        model.setTimer(30)
+        model.monitorSettled(connected: true)
+        expect(model.state.mode == .awake && model.timerMinutes == 30, "running timer is not interrupted")
+        model.setAutoMode(false)
         model.setMode(before)
     }
 

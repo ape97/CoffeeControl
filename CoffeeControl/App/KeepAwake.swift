@@ -163,6 +163,29 @@ final class KeepAwake: @unchecked Sendable {
         set { defaults.set(newValue, forKey: "keepDisplayOn") }
     }
 
+    /// Switch the mode when an external monitor is connected or disconnected (default off).
+    var autoMode: Bool {
+        get { defaults.bool(forKey: "autoMode") }
+        set { defaults.set(newValue, forKey: "autoMode") }
+    }
+
+    /// The mode to switch to with / without an external monitor (default awake / normal).
+    func autoMode(monitor: Bool) -> Mode {
+        defaults.string(forKey: monitor ? "modeWithMonitor" : "modeWithoutMonitor").flatMap(Mode.init) ?? (monitor ? .awake : .normal)
+    }
+
+    func setAutoMode(_ mode: Mode, monitor: Bool) {
+        defaults.set(mode.rawValue, forKey: monitor ? "modeWithMonitor" : "modeWithoutMonitor")
+    }
+
+    /// Monitor state of the last automatic switch: only a change switches again, so a mode chosen by hand stays until then.
+    var lastMonitor: Bool? {
+        get { defaults.object(forKey: "lastMonitor") as? Bool }
+        set { defaults.set(newValue, forKey: "lastMonitor") }
+    }
+
+    var monitorConnected: Bool { backend.externalDisplay() }
+
     /// Timer section in the menu (default off: it only shows up for those who want it).
     var showTimer: Bool {
         get { defaults.bool(forKey: "showTimer") }
