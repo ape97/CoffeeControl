@@ -8,7 +8,7 @@ enum SelfTest {
         var failures: [String] = []
         var report: [String: Any] = [:]
         report["version"] = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
-        for symbol in [AppModel.menuBarSymbol, AppModel.menuBarSymbolOff]
+        for symbol in [AppModel.menuBarSymbol, AppModel.menuBarSymbolOff, AppModel.displayOffSymbol]
         where NSImage(systemSymbolName: symbol, accessibilityDescription: nil) == nil {
             failures.append("menu bar symbol missing: \(symbol)")
         }
@@ -16,6 +16,7 @@ enum SelfTest {
         checkLogic(&failures)
         checkTimer(&failures)
         checkTimerRuns(&failures)
+        checkAutoMode(&failures)
         failures += UpdateCheck.selfTest()
         // Only read the real system.
         if KeepAwake.rootDomainBool("SleepDisabled") == nil { failures.append("IOPMrootDomain SleepDisabled not readable") }
@@ -71,6 +72,28 @@ enum SelfTest {
         model.setTimer(15)
         model.advanceTimer(by: 15 * 60)
         expect(model.state.mode == .sleep && model.timerMinutes == nil && model.minutesLeft == nil, "expires into the chosen mode")
+        // Until a time of day: later today, or tomorrow once it has passed (also at that very minute).
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        let day = utc.startOfDay(for: now), six = day.addingTimeInterval(18 * 3600)
+        expect(CoffeeTimer.next(six, after: day.addingTimeInterval(9 * 3600), calendar: utc) == six, "until: later today")
+        expect(CoffeeTimer.next(six, after: day.addingTimeInterval(20 * 3600), calendar: utc) == six.addingTimeInterval(86400), "until: tomorrow")
+        expect(CoffeeTimer.next(six, after: six, calendar: utc) == six.addingTimeInterval(86400), "until: never zero")
+        model.setMode(.awake)
+        model.setUntilTime(Date().addingTimeInterval(2 * 3600))
+        expect(model.timerMinutes == nil, "until: picking a time doesn't start")
+        model.startTimerUntil()
+        expect(model.timerUntil != nil && (119...120).contains(model.minutesLeft ?? 0), "until: starts: \(String(describing: model.minutesLeft))")
+        model.setUntilTime(Date().addingTimeInterval(3 * 3600))
+        expect((179...180).contains(model.minutesLeft ?? 0), "until: changed while running: \(String(describing: model.minutesLeft))")
+        model.advanceTimer(by: 3 * 3600)
+        expect(model.state.mode == .sleep && model.timerUntil == nil && model.minutesLeft == nil, "until: expires into the chosen mode")
+        model.setMode(.awake)
+        model.startTimerUntil()
+        model.setTimer(15)
+        expect(model.timerUntil == nil && model.minutesLeft == 15, "until: a duration replaces it")
+        model.setTimer(nil)
+
         let shown = model.showTimer
         model.setTimer(30)
         model.setShowTimer(false)
@@ -111,6 +134,35 @@ enum SelfTest {
         wait(4)
         expect(model.state.mode == .sleep && model.timerMinutes == nil && model.minutesLeft == nil,
                "expires by itself: \(model.state.mode) \(String(describing: model.minutesLeft))")
+        model.setMode(before)
+    }
+
+    /// Mode by monitor on the (stand-in) model, which has no monitor: a change switches once, by hand and the timer win.
+    private static func checkAutoMode(_ failures: inout [String]) {
+        func expect(_ ok: Bool, _ what: String) { if !ok { failures.append("auto mode: \(what)") } }
+        let model = AppModel.shared
+        let before = model.state.mode
+        model.setMode(.sleep)
+        model.monitorSettled(connected: true)
+        expect(model.state.mode == .sleep, "off → never switches")
+        model.setAutoMode(true)
+        expect(model.state.mode == .normal, "switching it on applies the mode without monitor")
+        model.monitorSettled(connected: true)
+        expect(model.state.mode == .awake, "monitor connected → awake")
+        model.setMode(.sleep)
+        model.monitorSettled(connected: true)
+        expect(model.state.mode == .sleep, "chosen by hand stays while nothing changes")
+        model.monitorSettled(connected: false)
+        expect(model.state.mode == .normal, "monitor disconnected → normal")
+        model.setAutoMode(.sleep, monitor: false)
+        expect(model.state.mode == .sleep, "changing the current situation's mode applies it")
+        model.setAutoMode(.normal, monitor: true)
+        expect(model.state.mode == .sleep, "changing the other one doesn't")
+        model.setMode(.awake)
+        model.setTimer(30)
+        model.monitorSettled(connected: true)
+        expect(model.state.mode == .awake && model.timerMinutes == 30, "running timer is not interrupted")
+        model.setAutoMode(false)
         model.setMode(before)
     }
 
@@ -298,7 +350,61 @@ enum SelfTest {
         f.lid = true; f.log = []
         _ = k.enforce()
         expect(!f.log.contains("dark") && f.displayOn, "external display stays on")
+        // … nor slow the Mac down while it is used on the monitor; unplugged with the lid closed, low power applies.
+        expect(f.modes == ["c": 2, "b": 0] && k.savedPowerModes == nil, "external display → no low power: \(f.modes)")
+        f.external = false; _ = k.enforce()
+        expect(f.modes == ["c": 1, "b": 1], "monitor unplugged while closed → low power: \(f.modes)")
+        f.external = true; _ = k.enforce()
+        expect(f.modes == ["c": 2, "b": 0] && k.savedPowerModes == nil, "monitor back → modes restored: \(f.modes)")
         _ = k.set(mode: .normal)
+
+        // Display may turn off: only the display assertion goes, the Mac stays awake – on the charger and on battery.
+        f = Fake()
+        k = make(f)
+        s = k.set(mode: .awake)
+        expect(s.displayHeld, "display kept on by default")
+        s = k.set(keepDisplayOn: false)
+        expect(s.fullyAwake && !s.displayHeld, "display released, Mac awake (charger)")
+        f.battery = true
+        s = k.enforce()
+        expect(s.fullyAwake && !s.displayHeld, "display released, Mac awake (battery)")
+        s = k.set(keepDisplayOn: true)
+        expect(s.fullyAwake && s.displayHeld, "display kept on again")
+        _ = k.set(mode: .normal)
+
+        // Display off by hand: off once, the Mac stays awake; the next input brings "Keep Display On" back.
+        f = Fake(); f.idle = 1
+        k = make(f)
+        _ = k.set(mode: .awake)
+        f.log = []
+        s = k.turnDisplayOff()
+        expect(f.log == ["dark"] && s.fullyAwake && !s.displayHeld, "display off by hand, Mac awake: \(f.log)")
+        f.idle = 60; s = k.enforce()
+        expect(f.log == ["dark"] && s.fullyAwake && !s.displayHeld, "stays off without input: \(f.log)")
+        f.idle = 0; s = k.enforce()
+        expect(s.fullyAwake && s.displayHeld, "input → display kept on again")
+        _ = k.set(mode: .normal); f.idle = 1; f.log = []
+        s = k.turnDisplayOff()
+        expect(f.log == ["dark"] && !s.assertionsHeld && !f.sleepDisabled, "normal mode: only the display: \(f.log)")
+
+        // Awake in a bag: lid closed, on battery, no monitor – all three, and only while really kept awake.
+        f = Fake(); f.battery = true
+        k = make(f)
+        s = k.set(mode: .awake)
+        expect(!s.awakeInBag, "lid open → no warning")
+        f.lid = true; s = k.enforce()
+        expect(s.awakeInBag, "closed on battery → warning")
+        f.external = true; s = k.enforce()
+        expect(!s.awakeInBag, "closed with monitor → no warning")
+        f.external = false; f.battery = false; s = k.enforce()
+        expect(!s.awakeInBag, "closed on charger → no warning")
+        f.battery = true; s = k.enforce()
+        expect(s.awakeInBag, "unplugged while closed → warning")
+        s = k.set(awakeOnBattery: false)
+        expect(!s.awakeInBag, "paused on battery → no warning")
+        _ = k.set(awakeOnBattery: true)
+        s = k.set(mode: .normal)
+        expect(!s.awakeInBag, "normal → no warning")
 
         // State up to 1.0.x: the switch "enabled" becomes the mode.
         let legacy = AppModel.scratchDefaults()
@@ -344,6 +450,32 @@ enum SelfTest {
         f.blockers = (true, true); f.external = true
         _ = k.enforce()
         expect(f.log.isEmpty, "lid closed with external display → unchanged: \(f.log)")
+
+        // Option on: closing the lid sleeps with an external monitor too, blocked or not – once per closing, so the Mac
+        // can be woken and used with the lid closed.
+        f = Fake(); f.external = true
+        k = make(f)
+        _ = k.set(sleepWithMonitor: true)
+        _ = k.set(mode: .sleep)
+        expect(f.log.isEmpty, "monitor option: lid open → nothing: \(f.log)")
+        f.lid = true
+        _ = k.enforce(); _ = k.enforce()
+        expect(f.log == ["sleepnow"], "monitor option: lid closed → sleep once: \(f.log)")
+        f.lid = false; _ = k.enforce(); f.blockers = (true, true); f.lid = true; f.log = []
+        _ = k.enforce(); _ = k.enforce()
+        expect(f.log == ["endcaffeinate", "sleepnow"], "monitor option: closed again despite blockers → sleep once: \(f.log)")
+        // Lid already closed: neither switching to Sleep nor launching the app counts as closing it.
+        f.blockers = (false, false); f.log = []
+        _ = k.set(mode: .normal); _ = k.set(mode: .sleep)
+        expect(f.log.isEmpty, "monitor option: switching mode while closed → nothing: \(f.log)")
+        k = make(f)
+        k.sleepWithMonitor = true
+        _ = k.set(mode: .sleep)
+        expect(f.log.isEmpty, "monitor option: launched while closed → nothing: \(f.log)")
+        // Only Sleep mode: Normal leaves closing the lid to macOS.
+        _ = k.set(mode: .normal)
+        f.lid = false; _ = k.enforce(); f.lid = true; _ = k.enforce()
+        expect(f.log.isEmpty, "monitor option: normal mode → nothing: \(f.log)")
 
         // Lid open: sleep timeouts (charger 10/1 min → display after 10, sleep after 11 min) despite foreign assertions.
         f = Fake(); f.blockers = (true, true)

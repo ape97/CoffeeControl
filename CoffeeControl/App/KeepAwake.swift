@@ -12,7 +12,7 @@ import notify
 /// 2. Disable sleep in the kernel (`pmset -a disablesleep 1`, needs root): then the Mac does not sleep at all,
 ///    not even with the lid closed or on battery. This needs a one-time sudo rule for exactly these commands only
 ///    (`SleepHelper`). Whether it takes effect is reported by the kernel itself (`IOPMrootDomain` → `SleepDisabled`).
-/// 3. Optionally low power mode while the lid is closed (`pmset -c/-b powermode 1`): the user's values per power source
+/// 3. Optionally low power mode while the lid is closed without an external monitor (`pmset -c/-b powermode 1`): the user's values per power source
 ///    are saved beforehand and written back exactly as they were when the lid opens.
 /// 4. Optionally only on the charger (`awakeOnBattery` off): on battery Coffee Control pauses and the Mac sleeps
 ///    normally until power is connected again.
@@ -25,7 +25,8 @@ import notify
 /// longer count. With the lid closed the Mac sleeps immediately (`pmset sleepnow`, like "Sleep" in the Apple menu – overrides every
 /// assertion except `disablesleep`); with the lid open Coffee Control reproduces the sleep timeouts from System Settings itself
 /// (idle time `HIDIdleTime`, `displaysleep`/`sleep` per power source) – only while foreign assertions exist,
-/// otherwise macOS handles it. With an external monitor and the lid closed everything stays as macOS does it.
+/// otherwise macOS handles it. With an external monitor and the lid closed everything stays as macOS does it, unless
+/// `sleepWithMonitor` is on: then closing the lid sleeps the Mac once, and it can be woken and used with the lid closed.
 /// Exception `PreventSystemSleep` (`caffeinate -s`): on the charger not even `sleepnow` overrides
 /// this assertion (device test). So before sleeping Coffee Control ends the `caffeinate` processes holding it
 /// – only `caffeinate` itself, never the program that started it; newly started ones on the next attempt.
@@ -82,6 +83,8 @@ final class KeepAwake: @unchecked Sendable {
     struct State: Equatable {
         var mode = Mode.normal
         var assertionsHeld = false
+        /// The display is kept on as well.
+        var displayHeld = false
         /// Kernel value; nil = not readable.
         var sleepDisabled: Bool?
         var helperInstalled = false
@@ -90,6 +93,8 @@ final class KeepAwake: @unchecked Sendable {
         var lowPowerActive = false
         /// Switch on, but on battery with "Also on Battery" off: the Mac sleeps normally.
         var pausedOnBattery = false
+        /// Kept awake with the lid closed on battery, without a monitor: in a bag the Mac gets warm and drains.
+        var awakeInBag = false
         /// Force-sleep mode: other processes currently hold assertions, Coffee Control overrides them.
         var blockersOverridden = false
 
@@ -116,6 +121,8 @@ final class KeepAwake: @unchecked Sendable {
     private var lidWasClosed = false
     private var displaySleptAt: Date?
     private var forcedSleepAt: Date?
+    /// Display turned off by hand: Awake lets go of it until the next input.
+    private var displayOffAt: Date?
     /// Idle emulation: step in again only after new input (no repeated `sleepnow` after waking).
     private var displayArmed = true
     private var sleepArmed = true
@@ -124,7 +131,8 @@ final class KeepAwake: @unchecked Sendable {
     init(defaults: UserDefaults, backend: Backend = .real) {
         self.defaults = defaults
         self.backend = backend
-        defaults.register(defaults: ["lowPowerWhenClosed": true, "awakeOnBattery": true])
+        lidWasClosed = backend.lidClosed() == true   // launched with the lid closed: that is not closing it
+        defaults.register(defaults: ["lowPowerWhenClosed": true, "awakeOnBattery": true, "keepDisplayOn": true])
     }
 
     /// Stored mode (survives app and Mac restarts); up to 1.0.x a switch "enabled".
@@ -145,6 +153,47 @@ final class KeepAwake: @unchecked Sendable {
     var awakeOnBattery: Bool {
         get { defaults.bool(forKey: "awakeOnBattery") }
         set { defaults.set(newValue, forKey: "awakeOnBattery") }
+    }
+
+    /// Force-sleep mode: closing the lid also sleeps with an external monitor connected (default off).
+    var sleepWithMonitor: Bool {
+        get { defaults.bool(forKey: "sleepWithMonitor") }
+        set { defaults.set(newValue, forKey: "sleepWithMonitor") }
+    }
+
+    /// Awake also keeps the display on (default). Off: the display follows the timeout in System Settings, the Mac stays awake.
+    var keepDisplayOn: Bool {
+        get { defaults.bool(forKey: "keepDisplayOn") }
+        set { defaults.set(newValue, forKey: "keepDisplayOn") }
+    }
+
+    /// Switch the mode when an external monitor is connected or disconnected (default off).
+    var autoMode: Bool {
+        get { defaults.bool(forKey: "autoMode") }
+        set { defaults.set(newValue, forKey: "autoMode") }
+    }
+
+    /// The mode to switch to with / without an external monitor (default awake / normal).
+    func autoMode(monitor: Bool) -> Mode {
+        defaults.string(forKey: monitor ? "modeWithMonitor" : "modeWithoutMonitor").flatMap(Mode.init) ?? (monitor ? .awake : .normal)
+    }
+
+    func setAutoMode(_ mode: Mode, monitor: Bool) {
+        defaults.set(mode.rawValue, forKey: monitor ? "modeWithMonitor" : "modeWithoutMonitor")
+    }
+
+    /// Monitor state of the last automatic switch: only a change switches again, so a mode chosen by hand stays until then.
+    var lastMonitor: Bool? {
+        get { defaults.object(forKey: "lastMonitor") as? Bool }
+        set { defaults.set(newValue, forKey: "lastMonitor") }
+    }
+
+    var monitorConnected: Bool { backend.externalDisplay() }
+
+    /// Warning sound when the Mac stays awake with the lid closed on battery (default off).
+    var warnWhenClosed: Bool {
+        get { defaults.bool(forKey: "warnWhenClosed") }
+        set { defaults.set(newValue, forKey: "warnWhenClosed") }
     }
 
     /// Timer section in the menu (default off: it only shows up for those who want it).
@@ -190,6 +239,24 @@ final class KeepAwake: @unchecked Sendable {
         return enforce()
     }
 
+    /// Display off right away, in any mode; in Awake the Mac keeps running. Any input turns it back on.
+    func turnDisplayOff() -> State {
+        displayOffAt = Date()
+        let state = enforce()   // release the display assertion first, otherwise it may light the display again
+        backend.sleepDisplay()
+        return state
+    }
+
+    func set(keepDisplayOn value: Bool) -> State {
+        keepDisplayOn = value
+        return enforce()
+    }
+
+    func set(sleepWithMonitor value: Bool) -> State {
+        sleepWithMonitor = value
+        return enforce()
+    }
+
     /// Align reality with the switches. On launch, after every toggle, on every lid close/open and
     /// power source change, and on the tick (awake every 2 s – in case someone calls `pmset -a disablesleep 0` or the
     /// sudo rule was added –, force-sleep mode every 5 s).
@@ -201,13 +268,17 @@ final class KeepAwake: @unchecked Sendable {
         let lid = backend.lidClosed() == true
         var disabled: Bool?
         var overridden = false
+        var inBag = false
+        // Input since the display was turned off by hand (or idle time unknown): back to the setting.
+        if let off = displayOffAt, (backend.idleSeconds() ?? 0) < Date().timeIntervalSince(off) { displayOffAt = nil }
         let wanted: [String]
         if on && !paused {
-            let darkLid = lid && !backend.externalDisplay()
-            wanted = Self.systemAssertionTypes + (darkLid ? [] : [Self.displayAssertionType])
+            let darkLid = lid && !backend.externalDisplay()   // with a monitor the Mac is in use, not put away
+            inBag = darkLid && backend.onBattery() == true
+            wanted = Self.systemAssertionTypes + (darkLid || !keepDisplayOn || displayOffAt != nil ? [] : [Self.displayAssertionType])
             holdAssertions(wanted)
             disabled = enforceSleepDisabled(on: true, helper: helper)   // keep awake first, then save power
-            enforcePowerMode(low: lowPowerWhenClosed && lid && helper)
+            enforcePowerMode(low: lowPowerWhenClosed && darkLid && helper)
             enforceDisplay(dark: darkLid)
         } else {
             wanted = []
@@ -220,9 +291,10 @@ final class KeepAwake: @unchecked Sendable {
         // Lid open: wake the display (it was turned off by us or by the lid closing).
         if on && lidWasClosed && !lid { backend.wakeDisplay() }
         lidWasClosed = lid
-        return State(mode: mode, assertionsHeld: Set(ids.keys) == Set(wanted) && !wanted.isEmpty, sleepDisabled: disabled,
+        return State(mode: mode, assertionsHeld: Set(ids.keys) == Set(wanted) && !wanted.isEmpty,
+                     displayHeld: ids[Self.displayAssertionType] != nil, sleepDisabled: disabled,
                      helperInstalled: helper, lidClosed: lid, lowPowerActive: savedPowerModes != nil, pausedOnBattery: paused,
-                     blockersOverridden: overridden)
+                     awakeInBag: inBag, blockersOverridden: overridden)
     }
 
     /// Undo everything Coffee Control set on the system (app quit, removing the helper rule).
@@ -283,6 +355,11 @@ final class KeepAwake: @unchecked Sendable {
             return blocked
         }
         forcedSleepAt = nil
+        // External monitor: macOS keeps running with the lid closed. Only the closing itself counts, not every tick.
+        if lid && !lidWasClosed && sleepWithMonitor {
+            sleepNow(systemBlocked: blockers.system)
+            return blocked
+        }
         guard blocked, let idle = backend.idleSeconds(), let limits = idleTimeouts() else {
             displayArmed = true
             sleepArmed = true
@@ -318,7 +395,7 @@ final class KeepAwake: @unchecked Sendable {
         return timeouts?.values[backend.onBattery() == true ? "b" : "c"]
     }
 
-    /// Hold exactly the desired assertions (with the lid closed without the display assertion).
+    /// Hold exactly the desired assertions (without the display assertion if the display may turn off).
     private func holdAssertions(_ types: [String]) {
         for (type, id) in ids where !types.contains(type) {
             IOPMAssertionRelease(id)
