@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Second page in the menu: battery operation, display, low power mode on lid close, closed-lid warning, external monitor (own page), timer, helper rule, autostart and version.
+/// Second page in the menu: display, battery operation, closed lid (warning, low power mode), external monitor (own page),
+/// timer, helper rule, updates, autostart and version.
 struct SettingsPage: View {
     @Environment(AppModel.self) private var model
     let back: () -> Void
@@ -10,14 +11,16 @@ struct SettingsPage: View {
     var body: some View {
         if showMonitor {
             MonitorPage { withAnimation(.snappy(duration: 0.25)) { showMonitor = false } }
+                .transition(.move(edge: .trailing).combined(with: .opacity))
         } else {
             page
+                .transition(.move(edge: .leading).combined(with: .opacity))
         }
     }
 
     /// What is switched on behind the "External Monitor" row.
     private var monitorSummary: String {
-        let on = [model.sleepWithMonitor ? "Lid sleeps" : nil, model.autoMode ? "Auto mode" : nil].compactMap(\.self)
+        let on = [model.sleepWithMonitor ? "Lid sleep" : nil, model.autoMode ? "Auto mode" : nil].compactMap(\.self)
         return on.isEmpty ? "Off" : on.joined(separator: " · ")
     }
 
@@ -48,119 +51,123 @@ struct SettingsPage: View {
     }
 
     @ViewBuilder private var settings: some View {
-            Module {
-                HStack {
-                    SettingLabel(symbol: "battery.75percent", title: "Also on Battery", tint: .green)
-                    Spacer()
-                    Toggle("Also on Battery", isOn: Binding(get: { model.awakeOnBattery }, set: { model.setAwakeOnBattery($0) }))
-                        .labelsHidden()
-                        .toggleStyle(.setting)
-                        .controlSize(.small)
-                }
-                SettingNote(model.awakeOnBattery ? "Stays awake on battery too, until the battery runs low."
-                            : "On battery the Mac sleeps normally until you plug it in.")
-            }
-
-            Module {
-                HStack {
-                    SettingLabel(symbol: "sun.max.fill", title: "Keep Display On", tint: .orange)
-                    Spacer()
-                    Toggle("Keep Display On", isOn: Binding(get: { model.keepDisplayOn }, set: { model.setKeepDisplayOn($0) }))
-                        .labelsHidden()
-                        .toggleStyle(.setting)
-                        .controlSize(.small)
-                }
-                SettingNote(model.keepDisplayOn ? "In Awake mode the display stays on too."
-                            : "In Awake mode the display turns off as set in System Settings; the Mac keeps running, on battery and charger.")
-            }
-
-            Module {
-                HStack {
-                    SettingLabel(symbol: "leaf.fill", title: "Low Power Mode When Closed", tint: .yellow)
-                    Spacer()
-                    Toggle("Low Power Mode When Closed", isOn: Binding(get: { model.lowPowerWhenClosed }, set: { model.setLowPowerWhenClosed($0) }))
-                        .labelsHidden()
-                        .toggleStyle(.setting)
-                        .controlSize(.small)
-                }
-                SettingNote("Saves energy while the lid is closed without an external monitor; your setting returns when you open it.")
-                HStack {
-                    SettingLabel(symbol: "speaker.wave.2.fill", title: "Warn When Closed on Battery", tint: .red)
-                    Spacer()
-                    Toggle("Warn When Closed on Battery", isOn: Binding(get: { model.warnWhenClosed }, set: { model.setWarnWhenClosed($0) }))
-                        .labelsHidden()
-                        .toggleStyle(.setting)
-                        .controlSize(.small)
-                }
-                SettingNote("Plays a sound if the Mac stays awake with the lid closed on battery, before it gets warm in a bag.")
-            }
-
-            Module {
-                Button { withAnimation(.snappy(duration: 0.25)) { showMonitor = true } } label: {
-                    HStack {
-                        SettingLabel(symbol: "display", title: "External Monitor", tint: .indigo)
-                        Spacer()
-                        Text(monitorSummary).font(.system(size: 10.5)).foregroundStyle(.secondary)
-                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(.tertiary)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-
-            Module {
-                HStack {
-                    SettingLabel(symbol: "timer", title: "Timer", tint: .orange)
-                    Spacer()
-                    Toggle("Timer", isOn: Binding(get: { model.showTimer }, set: { model.setShowTimer($0) }))
-                        .labelsHidden()
-                        .toggleStyle(.setting)
-                        .controlSize(.small)
-                }
-                SettingNote("Shows a timer in the menu: keep a mode for a while, then switch to Normal or Sleep.")
-                if model.showTimer { TimerChoicesEditor() }
-            }
-
-            Module {
-                HStack {
-                    SettingLabel(symbol: "lock.shield", title: "Sleep Rule", tint: .blue)
-                    Spacer()
-                    Text(model.state.helperInstalled ? "Installed" : "Not installed")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(model.state.helperInstalled ? .green : .orange)
-                    Button(model.isBusy ? "Waiting…" : (model.state.helperInstalled ? "Remove…" : "Install…")) {
-                        if model.state.helperInstalled { model.removeHelper() } else { model.installHelper() }
-                    }
-                    .controlSize(.small)
-                    .disabled(model.isBusy)
-                }
-                SettingNote("Lets Coffee Control turn off sleep (pmset) without asking for your password – also with the lid closed.")
-                if let error = model.setupError {
-                    SettingNote(error, tint: .red)
-                }
-            }
-
-            UpdateSettings()
-
-            Module {
-                HStack {
-                    SettingLabel(symbol: "power", title: "Open at Login", tint: .green)
-                    Spacer()
-                    Toggle("Open at Login", isOn: Binding(get: { launchAtLogin }, set: { LoginItem.set($0); launchAtLogin = LoginItem.isEnabled }))
-                        .labelsHidden()
-                        .toggleStyle(.setting)
-                        .controlSize(.small)
-                }
-                SettingNote("Starts Coffee Control automatically when you log in.")
-            }
-
+        Module {
             HStack {
-                Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–")")
+                SettingLabel(symbol: "sun.max.fill", title: "Keep Display On", tint: .orange)
                 Spacer()
+                Toggle("Keep Display On", isOn: Binding(get: { model.keepDisplayOn }, set: { model.setKeepDisplayOn($0) }))
+                    .labelsHidden()
+                    .toggleStyle(.setting)
+                    .controlSize(.small)
             }
-            .font(.system(size: 10.5))
-            .foregroundStyle(.tertiary)
-            .padding(.horizontal, 4)
+            SettingNote(model.keepDisplayOn ? "In Awake mode the display stays on too. The bulb button below turns it off right away."
+                        : "In Awake mode the display turns off as set in System Settings while the Mac keeps running.")
+        }
+
+        Module {
+            HStack {
+                SettingLabel(symbol: "battery.75percent", title: "Also on Battery", tint: .green)
+                Spacer()
+                Toggle("Also on Battery", isOn: Binding(get: { model.awakeOnBattery }, set: { model.setAwakeOnBattery($0) }))
+                    .labelsHidden()
+                    .toggleStyle(.setting)
+                    .controlSize(.small)
+            }
+            SettingNote(model.awakeOnBattery ? "Stays awake on battery too, until the battery runs low."
+                        : "On battery the Mac sleeps normally until you plug it in.")
+        }
+
+        Module {
+            HStack {
+                SettingLabel(symbol: "speaker.wave.2.fill", title: "Warn When Closed on Battery", tint: .red)
+                Spacer()
+                Toggle("Warn When Closed on Battery", isOn: Binding(get: { model.warnWhenClosed }, set: { model.setWarnWhenClosed($0) }))
+                    .labelsHidden()
+                    .toggleStyle(.setting)
+                    .controlSize(.small)
+            }
+            SettingNote("Plays a sound right when you close the lid if the Mac stays awake, on battery and without a monitor – in case you forgot.")
+        }
+
+        Module {
+            HStack {
+                SettingLabel(symbol: "leaf.fill", title: "Low Power Mode When Closed", tint: .yellow)
+                Spacer()
+                Toggle("Low Power Mode When Closed", isOn: Binding(get: { model.lowPowerWhenClosed }, set: { model.setLowPowerWhenClosed($0) }))
+                    .labelsHidden()
+                    .toggleStyle(.setting)
+                    .controlSize(.small)
+            }
+            SettingNote("Saves energy while the lid is closed and no external monitor is connected. Your own setting returns when you open it.")
+        }
+
+        Module {
+            Button { withAnimation(.snappy(duration: 0.25)) { showMonitor = true } } label: {
+                HStack {
+                    SettingLabel(symbol: "display", title: "External Monitor", tint: .indigo)
+                    Spacer()
+                    Text(monitorSummary).font(.system(size: 10.5)).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(.tertiary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            SettingNote("Sleep on lid close despite a monitor, and a mode for with and without one.")
+        }
+
+        Module {
+            HStack {
+                SettingLabel(symbol: "timer", title: "Timer", tint: .orange)
+                Spacer()
+                Toggle("Timer", isOn: Binding(get: { model.showTimer }, set: { model.setShowTimer($0) }))
+                    .labelsHidden()
+                    .toggleStyle(.setting)
+                    .controlSize(.small)
+            }
+            SettingNote("Shows a timer in the menu: keep a mode for a while, then switch to Normal or Sleep.")
+            if model.showTimer { TimerChoicesEditor() }
+        }
+
+        Module {
+            HStack {
+                SettingLabel(symbol: "lock.shield", title: "Sleep Rule", tint: .blue)
+                Spacer()
+                Text(model.state.helperInstalled ? "Installed" : "Not installed")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(model.state.helperInstalled ? .green : .orange)
+                Button(model.isBusy ? "Waiting…" : (model.state.helperInstalled ? "Remove…" : "Install…")) {
+                    if model.state.helperInstalled { model.removeHelper() } else { model.installHelper() }
+                }
+                .controlSize(.small)
+                .disabled(model.isBusy)
+            }
+            SettingNote("Lets Coffee Control turn off sleep (pmset) without asking for your password – also with the lid closed.")
+            if let error = model.setupError {
+                SettingNote(error, tint: .red)
+            }
+        }
+
+        UpdateSettings()
+
+        Module {
+            HStack {
+                SettingLabel(symbol: "power", title: "Open at Login", tint: .green)
+                Spacer()
+                Toggle("Open at Login", isOn: Binding(get: { launchAtLogin }, set: { LoginItem.set($0); launchAtLogin = LoginItem.isEnabled }))
+                    .labelsHidden()
+                    .toggleStyle(.setting)
+                    .controlSize(.small)
+            }
+            SettingNote("Starts Coffee Control automatically when you log in.")
+        }
+
+        HStack {
+            Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–")")
+            Spacer()
+        }
+        .font(.system(size: 10.5))
+        .foregroundStyle(.tertiary)
+        .padding(.horizontal, 4)
     }
 }
 
@@ -187,7 +194,7 @@ private struct MonitorPage: View {
                         .toggleStyle(.setting)
                         .controlSize(.small)
                 }
-                SettingNote("In Sleep mode, closing the lid sleeps the Mac even with an external monitor connected.")
+                SettingNote("In Sleep mode, closing the lid sleeps the Mac even with a monitor connected. You can wake it and keep working with the lid closed.")
             }
 
             Module {
@@ -203,7 +210,7 @@ private struct MonitorPage: View {
                     AutoModeRow(title: "With monitor", monitor: true, mode: model.modeWithMonitor)
                     AutoModeRow(title: "Without monitor", monitor: false, mode: model.modeWithoutMonitor)
                 }
-                SettingNote("Switches when you connect or disconnect an external monitor. A mode you pick by hand stays until then; a running timer is not interrupted.")
+                SettingNote("Switches a few seconds after you connect or disconnect a monitor. A mode you pick by hand stays until then, and a running timer is never interrupted.")
             }
         }
     }

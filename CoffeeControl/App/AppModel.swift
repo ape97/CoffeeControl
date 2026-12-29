@@ -16,7 +16,7 @@ final class AppModel {
     /// crossed-out cup = force sleep (no moon: macOS itself uses that for Focus/night mode).
     static let menuBarSymbol = "cup.and.heat.waves.fill"
     static let menuBarSymbolOff = "cup.and.saucer"
-    static let displayOffSymbol = "display"
+    static let displayOffSymbol = "lightbulb.slash.fill"
 
     /// Actual state (assertions, kernel value, helper rule, lid) – reported by `KeepAwake`, not assumed.
     private(set) var state = KeepAwake.State()
@@ -62,6 +62,7 @@ final class AppModel {
     @ObservationIgnored private var monitorCheck: Timer?
     /// Monitors vanish for a moment on waking and when the lid closes: switch only once things have settled.
     static let monitorSettle: TimeInterval = 5
+    @ObservationIgnored private var bagWarning: Timer?
 
     /// Incremented once the menu window has closed (resets sub-pages and lists).
     private(set) var menuGeneration = 0
@@ -100,6 +101,10 @@ final class AppModel {
                 AppModel.shared.scheduleCountdown()
                 AppModel.shared.scheduleMonitorCheck()
             }
+        })
+        // A monitor missing while the displays were off is judged only now (see `KeepAwake.settledMonitor`).
+        observers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { AppModel.shared.scheduleMonitorCheck() }
         })
         observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { AppModel.shared.scheduleMonitorCheck() }
@@ -184,7 +189,10 @@ final class AppModel {
         monitorCheck = nil
         guard autoMode else { return }
         let t = Timer(timeInterval: Self.monitorSettle, repeats: false) { _ in
-            MainActor.assumeIsolated { AppModel.shared.monitorSettled(connected: AppModel.shared.keepAwake.monitorConnected) }
+            MainActor.assumeIsolated {
+                guard let connected = AppModel.shared.keepAwake.settledMonitor else { return }
+                AppModel.shared.monitorSettled(connected: connected)
+            }
         }
         RunLoop.main.add(t, forMode: .common)
         monitorCheck = t
@@ -263,10 +271,30 @@ final class AppModel {
     }
 
     private func apply(_ new: KeepAwake.State) {
-        // Sound, because nothing can be seen with the lid closed. Once per closing or unplugging, not on every tick.
-        if new.awakeInBag, !state.awakeInBag, warnWhenClosed { NSSound(named: "Sosumi")?.play() }
+        let bagChanged = new.awakeInBag != state.awakeInBag, lidChanged = new.lidClosed != state.lidClosed
+        let hadMonitor = state.monitor
         if new != state { state = new }
+        if bagChanged { warnInBag(hadMonitor: hadMonitor) }
+        if lidChanged { scheduleMonitorCheck() }   // closed: a monitor missing since standby now counts as unplugged
         updateTimer()
+    }
+
+    /// A sound, because nothing can be seen with the lid closed: right away, once per closing or unplugging. Only if a
+    /// monitor was connected a moment ago it waits for `monitorSettle` – monitors vanish briefly on lid close.
+    private func warnInBag(hadMonitor: Bool) {
+        bagWarning?.invalidate()
+        bagWarning = nil
+        guard state.awakeInBag else { return }
+        guard hadMonitor else { return playBagWarning() }
+        let t = Timer(timeInterval: Self.monitorSettle, repeats: false) { _ in
+            MainActor.assumeIsolated { AppModel.shared.playBagWarning() }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        bagWarning = t
+    }
+
+    private func playBagWarning() {
+        if state.awakeInBag, warnWhenClosed { NSSound(named: "Sosumi")?.play() }
     }
 
     /// Awake: every 2 s check whether someone allowed idle sleep again (e.g. `pmset disablesleep 0`) and revert it –
@@ -410,7 +438,10 @@ final class AppModel {
             timerChoices = CoffeeTimer.sanitized(list.split(separator: ",").compactMap { Int($0) })
         }
         setupError = args.contains("--error") ? "visudo: syntax error" : nil
-        if args.contains("--until") { startTimerUntil() }
+        if args.contains("--until") {
+            startTimerUntil()
+            if Runtime.isDemo { minutesLeft = 8 * 60 + 19 }   // matches the 9:41 clock in the README images
+        }
         // Performance check: the countdown runs from the start, `testStep` only moves it on.
         if Runtime.isStructureTest { setTimer(240) }
         if let minutes = Runtime.value(after: "--timer").flatMap(Int.init) {

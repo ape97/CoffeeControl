@@ -47,7 +47,9 @@ The app binary (`CoffeeControl.app/Contents/MacOS/CoffeeControl`) understands a 
   `--off` (Normal mode), `--blocked` (foreign sleep blocks present), `--nohelper` (no sleep rule), `--closed` (lid closed),
   `--battery` (paused on battery), `--error` (setup error shown), `--timer <minutes> --left <minutes>` (running timer,
   `--then-sleep` for Then Sleep), `--times a,b,c` (own durations in minutes), `--no-timer` (timer switched off),
-  `--max-height <points>` (settings list scrolls, as on a small display), `--until` (timer running until 18:00), `--monitor` (External Monitor page, with `--settings`), `--auto-mode` (mode by monitor switched on), `--display-off` (Keep Display On switched off), `--draft <text>` (text typed into the duration field), `--update <version>` (pretends a newer release exists).
+  `--max-height <points>` (settings list scrolls, as on a small display), `--until` (timer running until 18:00),
+  `--monitor` (External Monitor page, with `--settings`), `--auto-mode` (mode by monitor switched on), `--display-off`
+  (Keep Display On switched off), `--draft <text>` (text typed into the duration field), `--update <version>` (pretends a newer release exists).
 - `--demo` (with `--snapshot`) uses invented data, so screenshots never show your own system.
 - `--selftest <file.json>` runs the logic tests of the mode machine and writes the result as JSON.
 - `--structuretest <file.json>` checks that menu updates stay structurally quiet (otherwise macOS keeps resetting the pointer) and writes the result as JSON.
@@ -111,7 +113,10 @@ interfaces most likely to change (`pmset` names and values, IORegistry keys).
 - **Display off by hand**: Awake releases its display assertion, then `pmset displaysleepnow`; input since then (`HIDIdleTime`)
   brings the assertion back on the next tick.
 - **Mode by monitor**: `didChangeScreenParametersNotification` and waking start a 5 s wait (monitors vanish briefly on waking and
-  lid close), then the mode switches only if the monitor state differs from the last one handled. No polling.
+  lid close), then the mode switches only if the monitor state differs from the last one handled. No polling. While the displays are off with the lid open, a
+  missing monitor is not judged (many drop the connection in standby); waking the displays or closing the lid checks again.
+- **Closed-lid warning**: the sound plays right on closing or unplugging, and only if the sleep rule really keeps the Mac awake.
+  If a monitor was connected just before, it waits 5 s, since monitors vanish briefly on lid close.
 - **Sleep rule**: `/etc/sudoers.d/coffeecontrol` (root:wheel 0440) is written to a temp file, validated with `visudo -cf`
   and only then moved into place, so a broken rule can never lock out `sudo`. `pmset` is called as `sudo -n`, and only
   calls from the fixed list in `App/SleepHelper.swift` are executed.

@@ -12,8 +12,8 @@ import notify
 /// 2. Disable sleep in the kernel (`pmset -a disablesleep 1`, needs root): then the Mac does not sleep at all,
 ///    not even with the lid closed or on battery. This needs a one-time sudo rule for exactly these commands only
 ///    (`SleepHelper`). Whether it takes effect is reported by the kernel itself (`IOPMrootDomain` → `SleepDisabled`).
-/// 3. Optionally low power mode while the lid is closed without an external monitor (`pmset -c/-b powermode 1`): the user's values per power source
-///    are saved beforehand and written back exactly as they were when the lid opens.
+/// 3. Optionally low power mode while the lid is closed without an external monitor (`pmset -c/-b powermode 1`):
+///    the user's values per power source are saved beforehand and written back exactly as they were when the lid opens.
 /// 4. Optionally only on the charger (`awakeOnBattery` off): on battery Coffee Control pauses and the Mac sleeps
 ///    normally until power is connected again.
 /// 5. Display off with the lid closed: without sleep the built-in display would stay on behind the lid (the display
@@ -95,6 +95,8 @@ final class KeepAwake: @unchecked Sendable {
         var pausedOnBattery = false
         /// Kept awake with the lid closed on battery, without a monitor: in a bag the Mac gets warm and drains.
         var awakeInBag = false
+        /// An external monitor is connected.
+        var monitor = false
         /// Force-sleep mode: other processes currently hold assertions, Coffee Control overrides them.
         var blockersOverridden = false
 
@@ -190,6 +192,14 @@ final class KeepAwake: @unchecked Sendable {
 
     var monitorConnected: Bool { backend.externalDisplay() }
 
+    /// For switching the mode: nil = can't tell. Many monitors drop the connection in standby, so while the displays are
+    /// off with the lid open (or on a Mac without a lid), a missing monitor may still be plugged in – switching then could put a working Mac to sleep.
+    /// With the lid closed it counts as unplugged: better asleep than awake in a bag.
+    var settledMonitor: Bool? {
+        if backend.externalDisplay() { return true }
+        return backend.lidClosed() != true && backend.internalDisplayOn() == false ? nil : false
+    }
+
     /// Warning sound when the Mac stays awake with the lid closed on battery (default off).
     var warnWhenClosed: Bool {
         get { defaults.bool(forKey: "warnWhenClosed") }
@@ -274,10 +284,10 @@ final class KeepAwake: @unchecked Sendable {
         let wanted: [String]
         if on && !paused {
             let darkLid = lid && !backend.externalDisplay()   // with a monitor the Mac is in use, not put away
-            inBag = darkLid && backend.onBattery() == true
             wanted = Self.systemAssertionTypes + (darkLid || !keepDisplayOn || displayOffAt != nil ? [] : [Self.displayAssertionType])
             holdAssertions(wanted)
             disabled = enforceSleepDisabled(on: true, helper: helper)   // keep awake first, then save power
+            inBag = darkLid && disabled == true && backend.onBattery() == true   // without the sleep rule the Mac sleeps anyway
             enforcePowerMode(low: lowPowerWhenClosed && darkLid && helper)
             enforceDisplay(dark: darkLid)
         } else {
@@ -294,7 +304,7 @@ final class KeepAwake: @unchecked Sendable {
         return State(mode: mode, assertionsHeld: Set(ids.keys) == Set(wanted) && !wanted.isEmpty,
                      displayHeld: ids[Self.displayAssertionType] != nil, sleepDisabled: disabled,
                      helperInstalled: helper, lidClosed: lid, lowPowerActive: savedPowerModes != nil, pausedOnBattery: paused,
-                     awakeInBag: inBag, blockersOverridden: overridden)
+                     awakeInBag: inBag, monitor: backend.externalDisplay(), blockersOverridden: overridden)
     }
 
     /// Undo everything Coffee Control set on the system (app quit, removing the helper rule).

@@ -202,7 +202,7 @@ enum SelfTest {
         final class Fake: @unchecked Sendable {
             var sleepDisabled = false
             var helper = true
-            var lid = false
+            var lid: Bool? = false
             var battery = false
             var modes = ["c": 2, "b": 0]
             var failRestore = false
@@ -395,9 +395,9 @@ enum SelfTest {
         f.lid = true; s = k.enforce()
         expect(s.awakeInBag, "closed on battery → warning")
         f.external = true; s = k.enforce()
-        expect(!s.awakeInBag, "closed with monitor → no warning")
+        expect(!s.awakeInBag && s.monitor, "closed with monitor → no warning")
         f.external = false; f.battery = false; s = k.enforce()
-        expect(!s.awakeInBag, "closed on charger → no warning")
+        expect(!s.awakeInBag && !s.monitor, "closed on charger → no warning")
         f.battery = true; s = k.enforce()
         expect(s.awakeInBag, "unplugged while closed → warning")
         s = k.set(awakeOnBattery: false)
@@ -405,6 +405,22 @@ enum SelfTest {
         _ = k.set(awakeOnBattery: true)
         s = k.set(mode: .normal)
         expect(!s.awakeInBag, "normal → no warning")
+        f = Fake(); f.battery = true; f.helper = false; f.lid = true
+        s = make(f).set(mode: .awake)
+        expect(!s.awakeInBag, "no sleep rule: the Mac sleeps anyway → no warning")
+
+        // Monitor gone: unplugged, or only in standby along with the other displays?
+        f = Fake(); f.external = true
+        k = make(f)
+        expect(k.settledMonitor == true, "monitor connected")
+        f.external = false
+        expect(k.settledMonitor == false, "display on, monitor gone → unplugged")
+        f.displayOn = false
+        expect(k.settledMonitor == nil, "displays off, lid open → can't tell")
+        f.lid = nil
+        expect(k.settledMonitor == nil, "displays off, Mac without a lid → can't tell")
+        f.lid = true
+        expect(k.settledMonitor == false, "lid closed → counts as unplugged")
 
         // State up to 1.0.x: the switch "enabled" becomes the mode.
         let legacy = AppModel.scratchDefaults()
