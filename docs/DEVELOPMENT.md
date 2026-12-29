@@ -47,7 +47,7 @@ The app binary (`CoffeeControl.app/Contents/MacOS/CoffeeControl`) understands a 
   `--off` (Normal mode), `--blocked` (foreign sleep blocks present), `--nohelper` (no sleep rule), `--closed` (lid closed),
   `--battery` (paused on battery), `--error` (setup error shown), `--timer <minutes> --left <minutes>` (running timer,
   `--then-sleep` for Then Sleep), `--times a,b,c` (own durations in minutes), `--no-timer` (timer switched off),
-  `--draft <text>` (text typed into the duration field), `--update <version>` (pretends a newer release exists).
+  `--max-height <points>` (settings list scrolls, as on a small display), `--until` (timer running until 18:00), `--monitor` (External Monitor page, with `--settings`), `--auto-mode` (mode by monitor switched on), `--display-off` (Keep Display On switched off), `--draft <text>` (text typed into the duration field), `--update <version>` (pretends a newer release exists).
 - `--demo` (with `--snapshot`) uses invented data, so screenshots never show your own system.
 - `--selftest <file.json>` runs the logic tests of the mode machine and writes the result as JSON.
 - `--structuretest <file.json>` checks that menu updates stay structurally quiet (otherwise macOS keeps resetting the pointer) and writes the result as JSON.
@@ -101,11 +101,17 @@ interfaces most likely to change (`pmset` names and values, IORegistry keys).
   it checks whether someone reset `disablesleep` and reverts that.
 - **Normal**: no tick, no assertions, nothing changed on the system.
 - **Sleep**: foreign assertions are ignored and a foreign `disablesleep 1` is reset to 0. With the lid closed (no external
-  monitor) the Mac sleeps immediately (`pmset sleepnow`). With the lid open the app reproduces the sleep timeouts from System
+  monitor) the Mac sleeps immediately (`pmset sleepnow`). With an external monitor macOS keeps running, unless
+  **Sleep When Lid Closes** (Settings → **External Monitor**) is on: then closing the lid sleeps the Mac once per closing, so it can be woken and
+  used with the lid closed. With the lid open the app reproduces the sleep timeouts from System
   Settings: idle time against `displaysleep`/`sleep` of the current power source, display off first, sleep at the earliest
   one minute later, and only while foreign assertions exist. On the charger even `sleepnow` does not override
   `PreventSystemSleep` (`caffeinate -s`), so the app ends the `caffeinate` processes holding it before sleeping.
-- **Lid and power source** changes arrive as notifications (`kIOPMMessageClamshellStateChange`, `kIOPSNotifyPowerSource`), no polling. On closing, power modes per source are saved and written back exactly on opening; the built-in display is turned off while closed without an external monitor.
+- **Lid and power source** changes arrive as notifications (`kIOPMMessageClamshellStateChange`, `kIOPSNotifyPowerSource`), no polling. On closing without an external monitor, power modes per source are saved (written back exactly on opening) and the built-in display is turned off.
+- **Display off by hand**: Awake releases its display assertion, then `pmset displaysleepnow`; input since then (`HIDIdleTime`)
+  brings the assertion back on the next tick.
+- **Mode by monitor**: `didChangeScreenParametersNotification` and waking start a 5 s wait (monitors vanish briefly on waking and
+  lid close), then the mode switches only if the monitor state differs from the last one handled. No polling.
 - **Sleep rule**: `/etc/sudoers.d/coffeecontrol` (root:wheel 0440) is written to a temp file, validated with `visudo -cf`
   and only then moved into place, so a broken rule can never lock out `sudo`. `pmset` is called as `sudo -n`, and only
   calls from the fixed list in `App/SleepHelper.swift` are executed.

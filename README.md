@@ -48,9 +48,13 @@ The timer offers 15 minutes to 4 hours out of the box. Type your own in Settings
 
 - **Three modes**: **Awake**, **Normal** and **Sleep**, switched with one click in the menu.
 - **Awake**: the Mac never sleeps, not even with the lid closed. The status line shows what the system really reports and the app reverts it if something else resets the setting.
-- **Timer** (optional, switch it on in Settings): keep the current mode for a while, then switch to **Normal** or **Sleep**. Pick from up to six durations of your own (default 15 minutes to 4 hours). The minutes left appear next to the menu bar icon; switching the mode by hand or quitting cancels the timer.
+- **Display off, Mac on**: switch off **Keep Display On** and in Awake mode the display turns off as set in System Settings while the Mac keeps running, on battery and charger. The display button in the menu footer turns it off right away, until the next key press or mouse movement.
+- **Timer** (optional, switch it on in Settings): keep the current mode for a while, then switch to **Normal** or **Sleep**. Pick from up to six durations of your own (default 15 minutes to 4 hours), or set a time of day (**Until**; tomorrow if it has already passed). The minutes left appear next to the menu bar icon; switching the mode by hand or quitting cancels the timer.
 - **Sleep (force sleep)**: the Mac sleeps as if nobody had started `caffeinate`, regardless of which app holds a sleep block (video, screen sharing, `caffeinate -s`).
-- **Closed-lid comfort**: optional Low Power Mode while the lid is closed (your previous power modes are restored on opening) and the built-in display is switched off.
+- **Sleep with a monitor** (optional, off by default): in Sleep mode, closing the lid sleeps the Mac even with an external monitor connected, where macOS would keep running.
+- **Mode by monitor** (optional, off by default): pick a mode for with and without an external monitor, e.g. Awake at the desk and Normal on the go. A mode picked by hand stays until the monitor changes; a running timer is not interrupted.
+- **Closed-lid warning** (optional, off by default): a sound when the Mac stays awake with the lid closed on battery and without a monitor.
+- **Closed-lid comfort**: optional Low Power Mode while the lid is closed without an external monitor (your previous power modes are restored on opening) and the built-in display is switched off.
 - **Also on Battery** option: when off, the app pauses on battery and the Mac sleeps normally.
 - **Safe**: quitting restores everything; Normal mode changes nothing on the system.
 - **Update notice** (optional, off by default): once a day the app looks up the latest release on GitHub and shows
@@ -97,8 +101,8 @@ To uninstall, remove the sleep rule under Settings → **Sleep Rule** → **Remo
 ## Usage
 
 - Click the menu bar item and pick a mode: **Awake**, **Normal** or **Sleep**.
-- **Timer**: switch it on under Settings → **Timer**, then pick a duration in the menu and what follows (**Then Normal** or **Sleep**); **Off** cancels it. Add or remove durations under Settings → **Timer**.
-- Settings (gear icon): **Also on Battery**, **Low Power Mode When Closed**, **Timer** with its durations, the sleep rule, **Check for Updates** and **Open at Login**.
+- **Timer**: switch it on under Settings → **Timer**, then pick a duration in the menu, or a time under **Until** and **Start**, and what follows (**Then Normal** or **Sleep**); **Off** cancels it. Add or remove durations under Settings → **Timer**.
+- Settings (gear icon): **Also on Battery**, **Keep Display On**, **Low Power Mode When Closed**, **Warn When Closed on Battery**, **External Monitor** (**Sleep When Lid Closes**, **Switch Mode Automatically**), **Timer** with its durations, the sleep rule, **Check for Updates** and **Open at Login**.
 - **Updates**: with **Check for Updates** on, a new version appears in the menu. **Download** opens the release page; replace the
   app in `/Applications` with the new one. Your settings and the sleep rule stay.
 - Quit with the power button in the menu footer; everything the app changed is restored.

@@ -16,11 +16,18 @@ final class AppModel {
     /// crossed-out cup = force sleep (no moon: macOS itself uses that for Focus/night mode).
     static let menuBarSymbol = "cup.and.heat.waves.fill"
     static let menuBarSymbolOff = "cup.and.saucer"
+    static let displayOffSymbol = "display"
 
     /// Actual state (assertions, kernel value, helper rule, lid) – reported by `KeepAwake`, not assumed.
     private(set) var state = KeepAwake.State()
     private(set) var lowPowerWhenClosed: Bool
     private(set) var awakeOnBattery: Bool
+    private(set) var keepDisplayOn: Bool
+    private(set) var sleepWithMonitor: Bool
+    private(set) var warnWhenClosed: Bool
+    private(set) var autoMode: Bool
+    private(set) var modeWithMonitor: KeepAwake.Mode
+    private(set) var modeWithoutMonitor: KeepAwake.Mode
     private(set) var showTimer: Bool
     /// Password dialog in progress (setting up/removing the helper rule).
     private(set) var isBusy = false
@@ -29,6 +36,10 @@ final class AppModel {
     /// Timer: the chosen duration in minutes (nil = off) and the preferred follow-up mode. Not stored – quitting
     /// or switching the mode by hand cancels it.
     private(set) var timerMinutes: Int?
+    /// Set while the timer runs until a time of day instead of for a duration.
+    private(set) var timerUntil: Date?
+    /// Time of day offered in the menu (only hour and minute count).
+    private(set) var untilTime = Calendar.current.date(bySettingHour: 18, minute: 0, second: 0, of: Date()) ?? Date()
     private(set) var timerThen: KeepAwake.Mode = .normal
     /// Whole minutes left, rounded up – changes once a minute and drives the menu bar title.
     private(set) var minutesLeft: Int?
@@ -48,6 +59,9 @@ final class AppModel {
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var timerEnd: Date?
     @ObservationIgnored private var countdown: Timer?
+    @ObservationIgnored private var monitorCheck: Timer?
+    /// Monitors vanish for a moment on waking and when the lid closes: switch only once things have settled.
+    static let monitorSettle: TimeInterval = 5
 
     /// Incremented once the menu window has closed (resets sub-pages and lists).
     private(set) var menuGeneration = 0
@@ -60,6 +74,12 @@ final class AppModel {
         keepAwake = Runtime.headless ? KeepAwake(defaults: AppModel.scratchDefaults(), backend: .inert) : KeepAwake(defaults: .standard)
         lowPowerWhenClosed = keepAwake.lowPowerWhenClosed
         awakeOnBattery = keepAwake.awakeOnBattery
+        keepDisplayOn = keepAwake.keepDisplayOn
+        sleepWithMonitor = keepAwake.sleepWithMonitor
+        warnWhenClosed = keepAwake.warnWhenClosed
+        autoMode = keepAwake.autoMode
+        modeWithMonitor = keepAwake.autoMode(monitor: true)
+        modeWithoutMonitor = keepAwake.autoMode(monitor: false)
         showTimer = keepAwake.showTimer
         timerChoices = keepAwake.timerChoices
         guard !Runtime.headless else { return }
@@ -76,8 +96,15 @@ final class AppModel {
         })
         // Run-loop timers stand still while the Mac sleeps: after waking, catch up with the wall clock.
         observers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { AppModel.shared.scheduleCountdown() }
+            MainActor.assumeIsolated {
+                AppModel.shared.scheduleCountdown()
+                AppModel.shared.scheduleMonitorCheck()
+            }
         })
+        observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { AppModel.shared.scheduleMonitorCheck() }
+        })
+        scheduleMonitorCheck()
     }
 
     static func scratchDefaults() -> UserDefaults {
@@ -108,6 +135,68 @@ final class AppModel {
     func setAwakeOnBattery(_ value: Bool) {
         awakeOnBattery = value
         perform { $0.set(awakeOnBattery: value) }
+    }
+
+    func setKeepDisplayOn(_ value: Bool) {
+        keepDisplayOn = value
+        perform { $0.set(keepDisplayOn: value) }
+    }
+
+    /// After a second, so letting go of the mouse or trackpad doesn't turn the display straight back on.
+    func turnDisplayOff() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+            MainActor.assumeIsolated { AppModel.shared.perform { $0.turnDisplayOff() } }
+        }
+    }
+
+    func setSleepWithMonitor(_ value: Bool) {
+        sleepWithMonitor = value
+        perform { $0.set(sleepWithMonitor: value) }
+    }
+
+    func setWarnWhenClosed(_ value: Bool) {
+        warnWhenClosed = value
+        keepAwake.warnWhenClosed = value
+    }
+
+    // MARK: Mode by monitor
+
+    /// Switching it on applies the matching mode right away.
+    func setAutoMode(_ value: Bool) {
+        autoMode = value
+        keepAwake.autoMode = value
+        applyAutoMode()
+    }
+
+    func setAutoMode(_ mode: KeepAwake.Mode, monitor: Bool) {
+        if monitor { modeWithMonitor = mode } else { modeWithoutMonitor = mode }
+        keepAwake.setAutoMode(mode, monitor: monitor)
+        if monitor == keepAwake.monitorConnected { applyAutoMode() }
+    }
+
+    private func applyAutoMode() {
+        keepAwake.lastMonitor = nil
+        monitorSettled(connected: keepAwake.monitorConnected)
+    }
+
+    private func scheduleMonitorCheck() {
+        monitorCheck?.invalidate()
+        monitorCheck = nil
+        guard autoMode else { return }
+        let t = Timer(timeInterval: Self.monitorSettle, repeats: false) { _ in
+            MainActor.assumeIsolated { AppModel.shared.monitorSettled(connected: AppModel.shared.keepAwake.monitorConnected) }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        monitorCheck = t
+    }
+
+    /// Only a change switches. A running timer was started by hand and wins: the change is noted but doesn't switch.
+    func monitorSettled(connected: Bool) {
+        guard autoMode, connected != keepAwake.lastMonitor else { return }
+        keepAwake.lastMonitor = connected
+        let mode = connected ? modeWithMonitor : modeWithoutMonitor
+        guard timerEnd == nil, mode != state.mode else { return }
+        switchMode(mode)
     }
 
     /// Hiding the timer section also cancels a running timer – nothing should count down out of sight.
@@ -174,6 +263,8 @@ final class AppModel {
     }
 
     private func apply(_ new: KeepAwake.State) {
+        // Sound, because nothing can be seen with the lid closed. Once per closing or unplugging, not on every tick.
+        if new.awakeInBag, !state.awakeInBag, warnWhenClosed { NSSound(named: "Sosumi")?.play() }
         if new != state { state = new }
         updateTimer()
     }
@@ -204,8 +295,24 @@ final class AppModel {
 
     func setTimer(_ minutes: Int?) {
         timerMinutes = minutes
+        timerUntil = nil
         timerEnd = minutes.map { Date().addingTimeInterval(TimeInterval($0 * 60)) }
         scheduleCountdown()
+    }
+
+    /// Runs until the next time the clock shows `untilTime` – tomorrow if it has already passed today.
+    func startTimerUntil(now: Date = Date()) {
+        guard let end = CoffeeTimer.next(untilTime, after: now) else { return }
+        timerMinutes = CoffeeTimer.minutesLeft(until: end, now: now)
+        timerUntil = end
+        timerEnd = end
+        scheduleCountdown()
+    }
+
+    /// Changing the time while it runs moves the end.
+    func setUntilTime(_ time: Date) {
+        untilTime = time
+        if timerUntil != nil { startTimerUntil() }
     }
 
     func setTimerThen(_ mode: KeepAwake.Mode) {
@@ -295,12 +402,15 @@ final class AppModel {
                                 lidClosed: args.contains("--closed"), lowPowerActive: on && args.contains("--closed"), pausedOnBattery: paused,
                                 blockersOverridden: args.contains("--blocked"))
         if paused { awakeOnBattery = false }
+        if args.contains("--display-off") { keepDisplayOn = false }
+        autoMode = args.contains("--auto-mode")
         // Snapshots show the configured app: timer section on.
         showTimer = !args.contains("--no-timer")
         if let list = Runtime.value(after: "--times") {
             timerChoices = CoffeeTimer.sanitized(list.split(separator: ",").compactMap { Int($0) })
         }
         setupError = args.contains("--error") ? "visudo: syntax error" : nil
+        if args.contains("--until") { startTimerUntil() }
         // Performance check: the countdown runs from the start, `testStep` only moves it on.
         if Runtime.isStructureTest { setTimer(240) }
         if let minutes = Runtime.value(after: "--timer").flatMap(Int.init) {
@@ -333,6 +443,11 @@ enum CoffeeTimer {
     /// The moment the shown number drops next (the end itself for the last minute).
     static func nextChange(end: Date, now: Date) -> Date {
         end.addingTimeInterval(-TimeInterval(max(minutesLeft(until: end, now: now) - 1, 0) * 60))
+    }
+
+    /// The next moment the clock shows the hour and minute of `time`.
+    static func next(_ time: Date, after now: Date, calendar: Calendar = .current) -> Date? {
+        calendar.nextDate(after: now, matching: calendar.dateComponents([.hour, .minute], from: time), matchingPolicy: .nextTime)
     }
 
     static let defaultChoices = [15, 30, 60, 120, 240]
