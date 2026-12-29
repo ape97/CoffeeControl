@@ -16,7 +16,7 @@ The Xcode project is generated from `project.yml` and not checked in. Run `xcode
 project.yml                 XcodeGen project (version in MARKETING_VERSION)
 Config/Signing.xcconfig     ad-hoc signing by default, optional Config/Local.xcconfig
 CoffeeControl/
-  App/                      app entry, AppModel (state, settings), KeepAwake (modes, assertions, lid), SleepHelper (sudo rule, pmset), SelfTest, StructureTest
+  App/                      app entry, AppModel (state, settings), KeepAwake (modes, assertions, lid), SleepHelper (sudo rule, pmset), WarningSound, UpdateCheck, UpdateInstaller, SelfTest, StructureTest
   UI/                       MenuView, SettingsPage, DesignKit (shared styles)
   Resources/                Info.plist, asset catalog (app icon)
 scripts/                    check, deploy, status, screenshots, release, idle, measure-menu, icon
@@ -48,13 +48,13 @@ The app binary (`CoffeeControl.app/Contents/MacOS/CoffeeControl`) understands a 
   `--battery` (paused on battery), `--error` (setup error shown), `--timer <minutes> --left <minutes>` (running timer,
   `--then-sleep` for Then Sleep), `--times a,b,c` (own durations in minutes), `--no-timer` (timer switched off),
   `--max-height <points>` (settings list scrolls, as on a small display), `--until` (timer running until 18:00),
-  `--monitor` (External Monitor page, with `--settings`), `--auto-mode` (mode by monitor switched on), `--display-off`
-  (Keep Display On switched off), `--draft <text>` (text typed into the duration field), `--update <version>` (pretends a newer release exists).
+  `--group <awake|lid|monitor|timer>` (a group's own page, with `--settings`), `--warn` (closed-lid warning on), `--no-display-button` (footer without the display button), `--auto-mode` (mode by monitor switched on), `--display-off`
+  (Keep Display On switched off), `--draft <text>` (text typed into the duration field), `--update <version>` (pretends a newer release exists), with `--installing` or `--install-failed` in that state.
 - `--demo` (with `--snapshot`) uses invented data, so screenshots never show your own system.
 - `--selftest <file.json>` runs the logic tests of the mode machine and writes the result as JSON.
 - `--structuretest <file.json>` checks that menu updates stay structurally quiet (otherwise macOS keeps resetting the pointer) and writes the result as JSON.
 - `--check-update <file.json>` asks GitHub once for the latest release, exactly like the update check, and writes the
-  result as JSON (current and latest version, whether the notice would show). Manual test only, never part of `check.sh`.
+  result as JSON (current and latest version, whether the notice would show and could be installed). Manual test only, never part of `check.sh`.
 
 ## Signing
 
@@ -75,7 +75,8 @@ Every published release reaches users who switched on **Check for Updates** with
   (`releases/latest` skips them). Use `gh release create … --prerelease` for a build someone should try first.
 - Bundle small changes; documentation, images and scripts alone don't need a release.
 - Tag every release `v<version>` with a plain numeric version (`1.10.0` is newer than `1.9.3`).
-- Never publish a release just to test the notice: build a zip with a lower version locally and run it with `--check-update`.
+- Never publish a release just to test updates: install a build with a lower version and start it with `--install-update`.
+  It starts normally and then does what a click on **Install** does with the latest published release.
 
 1. Raise `MARKETING_VERSION` in `project.yml`.
 2. `./scripts/check.sh` must be green; refresh the README images with `./scripts/screenshots.sh` if the UI changed.
@@ -115,7 +116,8 @@ interfaces most likely to change (`pmset` names and values, IORegistry keys).
 - **Mode by monitor**: `didChangeScreenParametersNotification` and waking start a 5 s wait (monitors vanish briefly on waking and
   lid close), then the mode switches only if the monitor state differs from the last one handled. No polling. While the displays are off with the lid open, a
   missing monitor is not judged (many drop the connection in standby); waking the displays or closing the lid checks again.
-- **Closed-lid warning**: the sound plays right on closing or unplugging, and only if the sleep rule really keeps the Mac awake.
+- **Closed-lid warning**: the sound plays right on closing or unplugging, and only if the sleep rule really keeps the Mac awake. On the charger (option) only closing the lid counts, so a docked monitor going to standby stays silent.
+  `WarningSound` sets volume and mute of the built-in speakers for the length of the sound and puts them back, unless someone changed them meanwhile.
   If a monitor was connected just before, it waits 5 s, since monitors vanish briefly on lid close.
 - **Sleep rule**: `/etc/sudoers.d/coffeecontrol` (root:wheel 0440) is written to a temp file, validated with `visudo -cf`
   and only then moved into place, so a broken rule can never lock out `sudo`. `pmset` is called as `sudo -n`, and only
@@ -123,11 +125,18 @@ interfaces most likely to change (`pmset` names and values, IORegistry keys).
 - Quitting restores everything; after a crash the next launch re-aligns. Only what the app set itself is reverted.
 - The UI is SwiftUI in a `MenuBarExtra` (window style); the login item uses `SMAppService`.
 - **Update check** (`App/UpdateCheck.swift`, off by default): at most once a day (on launch, when the menu opens, after
-  waking; no timer) a single `GET https://api.github.com/repos/ape97/CoffeeControl/releases/latest`. Only `tag_name` and
-  `html_url` are read; a newer version shows a notice in the menu whose **Download** opens the release page. Nothing is
-  downloaded or installed by the app.
+  waking; no timer) a single `GET https://api.github.com/repos/ape97/CoffeeControl/releases/latest`. A newer version
+  shows a notice in the menu. Nothing is downloaded or installed until the user presses **Install**.
+- **Update installer** (`App/UpdateInstaller.swift`): downloads `<App>-<version>.zip` of that release, compares its SHA-256
+  with the `digest` GitHub reports, checks bundle id, version, macOS requirement and code signature, swaps the bundles
+  (the old app goes back if that fails) and restarts the app. The builds are ad-hoc signed, so the origin is vouched for
+  by HTTPS and this GitHub repository, not by a developer certificate. The zip name and the tag `v<version>` must stay as
+  `scripts/release.sh` makes them, otherwise **Install** finds no download.
 
 ## Contributing
+
+Merged pull requests keep their commits and author (merge commit or squash on GitHub, never copied over by hand), so
+everyone who contributed appears under Contributors. The release notes thank them by name.
 
 Keep changes small and focused, run `./scripts/check.sh` before opening a pull request, and describe what you tested.
 Settings get a short explanation below them (`SettingNote` in `UI/DesignKit.swift`).

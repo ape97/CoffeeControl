@@ -6,11 +6,11 @@ cd "${0:A:h}/.."
 BIN=CoffeeControl
 COLORS=(D9B08C 6B452D)   # the icon's gradient colours (top, bottom), see scripts/icon.sh
 # page:snapshot arguments (the first page also provides the menu bar icon)
-PAGES=("main:" "normal:--off" "sleep:--sleep --blocked" "battery-pause:--battery" "timer:--timer 30 --left 24 --then-sleep" "timer-until:--until" "settings:--settings" "monitor:--settings --monitor --auto-mode" "update:--update 1.5.0")
+PAGES=("main:" "normal:--off" "sleep:--sleep --blocked" "battery-pause:--battery" "timer:--timer 30 --left 24 --then-sleep" "timer-until:--until" "settings:--settings" "awake:--settings --group awake" "lid:--settings --group lid --warn" "monitor:--settings --group monitor --auto-mode" "update:--update 1.6.0")
 # extra states only for the animations (rendered to RAW, not composed)
-EXTRA=("timer-start:--timer 30 --left 30" "timer-then:--timer 30 --left 30 --then-sleep" "timer-late:--timer 30 --left 1 --then-sleep"
-       "dur-typed:--settings --draft 8h" "dur-added:--settings --times 15,30,60,120,240,480"
-       "dur-main:--times 15,30,60,120,240,480" "dur-run:--timer 480 --left 480 --times 15,30,60,120,240,480")
+EXTRA=("timer-settings:--settings --group timer" "timer-start:--timer 30 --left 30" "timer-then:--timer 30 --left 30 --then-sleep" "timer-late:--timer 30 --left 1 --then-sleep"
+       "dur-typed:--settings --group timer --draft 8h" "dur-added:--settings --group timer --times 15,30,60,120,240,480"
+       "dur-overview:--settings --times 15,30,60,120,240,480" "dur-main:--times 15,30,60,120,240,480" "dur-run:--timer 480 --left 480 --times 15,30,60,120,240,480")
 
 mkdir -p build
 xcodegen generate -q

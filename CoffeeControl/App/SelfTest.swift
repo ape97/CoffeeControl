@@ -15,10 +15,12 @@ enum SelfTest {
         checkHelper(&failures)
         checkLogic(&failures)
         checkTimer(&failures)
+        checkWarningSound(&failures)
         checkTimerRuns(&failures)
         checkAutoMode(&failures)
         failures += UpdateCheck.selfTest()
         // Only read the real system.
+        report["builtInSpeakers"] = WarningSound.Speakers.builtIn?.volume() != nil
         if KeepAwake.rootDomainBool("SleepDisabled") == nil { failures.append("IOPMrootDomain SleepDisabled not readable") }
         report["sleepDisabled"] = KeepAwake.rootDomainBool("SleepDisabled") ?? "?"
         report["lidClosed"] = KeepAwake.rootDomainBool("AppleClamshellState") ?? "?"
@@ -34,6 +36,29 @@ enum SelfTest {
             try? data.write(to: URL(fileURLWithPath: path))
         }
         NSApp.terminate(nil)
+    }
+
+    /// The warning's own volume with stand-in speakers: raised, unmuted, put back. No sound is played.
+    private static func checkWarningSound(_ failures: inout [String]) {
+        func expect(_ ok: Bool, _ what: String) { if !ok { failures.append("warning sound: \(what)") } }
+        var volume: Float = 0, muted = true
+        let speakers = WarningSound.Speakers(uid: "test", volume: { volume }, setVolume: { volume = $0 }, muted: { muted }, setMuted: { muted = $0 })
+        let w = WarningSound(speakers: speakers)
+        expect(w.raise(to: 0.5) == "test" && volume == 0.5 && !muted, "muted Mac → raised")
+        w.restore()
+        expect(volume == 0 && muted, "put back, muted again")
+        volume = 0.9; muted = false
+        _ = w.raise(to: 0.3)
+        expect(volume == 0.3, "a loud Mac is turned down to the set volume")
+        volume = 0.7
+        w.restore()
+        expect(volume == 0.7 && !muted, "volume changed during the sound stays")
+        _ = w.raise(to: 5)
+        expect(volume == 1, "limited to 100 %")
+        muted = true
+        w.restore()
+        expect(volume == 0.7 && muted, "muted during the sound: stays muted, volume put back")
+        expect(WarningSound(speakers: nil).raise(to: 0.5) == nil, "no built-in speakers → normal playback")
     }
 
     /// Timer: countdown arithmetic and the flow on the (stand-in) model – start, count down, cancel by hand, expire.
@@ -94,6 +119,9 @@ enum SelfTest {
         expect(model.timerUntil == nil && model.minutesLeft == 15, "until: a duration replaces it")
         model.setTimer(nil)
 
+        model.setShowDisplayButton(false)
+        expect(!model.showDisplayButton, "display button hidden")
+        model.setShowDisplayButton(true)
         let shown = model.showTimer
         model.setTimer(30)
         model.setShowTimer(false)
@@ -395,11 +423,18 @@ enum SelfTest {
         f.lid = true; s = k.enforce()
         expect(s.awakeInBag, "closed on battery → warning")
         f.external = true; s = k.enforce()
-        expect(!s.awakeInBag && s.monitor, "closed with monitor → no warning")
+        expect(!s.awakeInBag && !s.awakeClosed && s.monitor, "closed with monitor → no warning")
+        let docked = s
         f.external = false; f.battery = false; s = k.enforce()
         expect(!s.awakeInBag && !s.monitor, "closed on charger → no warning")
+        expect(!s.startsWarning(after: docked, onCharger: true), "charger: monitor gone while closed → no sound")
+        f.lid = false; let open = k.enforce()
+        f.lid = true; s = k.enforce()
+        expect(s.startsWarning(after: open, onCharger: true) && !s.startsWarning(after: open, onCharger: false), "closing on charger → sound only with the option")
+        let plugged = s
         f.battery = true; s = k.enforce()
         expect(s.awakeInBag, "unplugged while closed → warning")
+        expect(s.startsWarning(after: plugged, onCharger: false) && !plugged.startsWarning(after: s, onCharger: true), "sound on unplugging, not on plugging in")
         s = k.set(awakeOnBattery: false)
         expect(!s.awakeInBag, "paused on battery → no warning")
         _ = k.set(awakeOnBattery: true)

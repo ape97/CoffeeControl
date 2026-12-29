@@ -16,7 +16,7 @@ final class AppModel {
     /// crossed-out cup = force sleep (no moon: macOS itself uses that for Focus/night mode).
     static let menuBarSymbol = "cup.and.heat.waves.fill"
     static let menuBarSymbolOff = "cup.and.saucer"
-    static let displayOffSymbol = "lightbulb.slash.fill"
+    static let displayOffSymbol = "tv.slash"
 
     /// Actual state (assertions, kernel value, helper rule, lid) – reported by `KeepAwake`, not assumed.
     private(set) var state = KeepAwake.State()
@@ -25,10 +25,13 @@ final class AppModel {
     private(set) var keepDisplayOn: Bool
     private(set) var sleepWithMonitor: Bool
     private(set) var warnWhenClosed: Bool
+    private(set) var warnOnCharger: Bool
+    private(set) var warnVolume: Double
     private(set) var autoMode: Bool
     private(set) var modeWithMonitor: KeepAwake.Mode
     private(set) var modeWithoutMonitor: KeepAwake.Mode
     private(set) var showTimer: Bool
+    private(set) var showDisplayButton: Bool
     /// Password dialog in progress (setting up/removing the helper rule).
     private(set) var isBusy = false
     private(set) var setupError: String?
@@ -78,10 +81,13 @@ final class AppModel {
         keepDisplayOn = keepAwake.keepDisplayOn
         sleepWithMonitor = keepAwake.sleepWithMonitor
         warnWhenClosed = keepAwake.warnWhenClosed
+        warnOnCharger = keepAwake.warnOnCharger
+        warnVolume = keepAwake.warnVolume
         autoMode = keepAwake.autoMode
         modeWithMonitor = keepAwake.autoMode(monitor: true)
         modeWithoutMonitor = keepAwake.autoMode(monitor: false)
         showTimer = keepAwake.showTimer
+        showDisplayButton = keepAwake.showDisplayButton
         timerChoices = keepAwake.timerChoices
         guard !Runtime.headless else { return }
         observeMenu()
@@ -93,6 +99,7 @@ final class AppModel {
         }
         // On a clean quit: restore normal sleep behavior (synchronous – nothing runs afterwards).
         observers.append(NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [keepAwake, queue] _ in
+            MainActor.assumeIsolated { WarningSound.shared.stop() }
             queue.sync { keepAwake.releaseAll() }
         })
         // Run-loop timers stand still while the Mac sleeps: after waking, catch up with the wall clock.
@@ -164,6 +171,21 @@ final class AppModel {
         keepAwake.warnWhenClosed = value
     }
 
+    func setWarnOnCharger(_ value: Bool) {
+        warnOnCharger = value
+        keepAwake.warnOnCharger = value
+    }
+
+    func setWarnVolume(_ value: Double) {
+        warnVolume = value
+        keepAwake.warnVolume = value
+    }
+
+    /// The warning itself, and after moving the slider to hear how loud it will be.
+    func playWarning() {
+        if !Runtime.headless { WarningSound.shared.play(volume: warnVolume) }
+    }
+
     // MARK: Mode by monitor
 
     /// Switching it on applies the matching mode right away.
@@ -205,6 +227,11 @@ final class AppModel {
         let mode = connected ? modeWithMonitor : modeWithoutMonitor
         guard timerEnd == nil, mode != state.mode else { return }
         switchMode(mode)
+    }
+
+    func setShowDisplayButton(_ value: Bool) {
+        showDisplayButton = value
+        keepAwake.showDisplayButton = value
     }
 
     /// Hiding the timer section also cancels a running timer – nothing should count down out of sight.
@@ -272,19 +299,19 @@ final class AppModel {
 
     private func apply(_ new: KeepAwake.State) {
         let bagChanged = new.awakeInBag != state.awakeInBag, lidChanged = new.lidClosed != state.lidClosed
-        let hadMonitor = state.monitor
+        let hadMonitor = state.monitor, warn = new.startsWarning(after: state, onCharger: warnOnCharger)
         if new != state { state = new }
-        if bagChanged { warnInBag(hadMonitor: hadMonitor) }
+        if bagChanged || lidChanged { warnClosed(warn, hadMonitor: hadMonitor) }
         if lidChanged { scheduleMonitorCheck() }   // closed: a monitor missing since standby now counts as unplugged
         updateTimer()
     }
 
     /// A sound, because nothing can be seen with the lid closed: right away, once per closing or unplugging. Only if a
     /// monitor was connected a moment ago it waits for `monitorSettle` – monitors vanish briefly on lid close.
-    private func warnInBag(hadMonitor: Bool) {
+    private func warnClosed(_ warn: Bool, hadMonitor: Bool) {
         bagWarning?.invalidate()
         bagWarning = nil
-        guard state.awakeInBag else { return }
+        guard warn else { return }
         guard hadMonitor else { return playBagWarning() }
         let t = Timer(timeInterval: Self.monitorSettle, repeats: false) { _ in
             MainActor.assumeIsolated { AppModel.shared.playBagWarning() }
@@ -294,7 +321,7 @@ final class AppModel {
     }
 
     private func playBagWarning() {
-        if state.awakeInBag, warnWhenClosed { NSSound(named: "Sosumi")?.play() }
+        if warnWhenClosed, state.awakeInBag || (warnOnCharger && state.awakeClosed) { playWarning() }
     }
 
     /// Awake: every 2 s check whether someone allowed idle sleep again (e.g. `pmset disablesleep 0`) and revert it –
@@ -431,6 +458,8 @@ final class AppModel {
                                 blockersOverridden: args.contains("--blocked"))
         if paused { awakeOnBattery = false }
         if args.contains("--display-off") { keepDisplayOn = false }
+        if args.contains("--warn") { warnWhenClosed = true }
+        if args.contains("--no-display-button") { showDisplayButton = false }
         autoMode = args.contains("--auto-mode")
         // Snapshots show the configured app: timer section on.
         showTimer = !args.contains("--no-timer")

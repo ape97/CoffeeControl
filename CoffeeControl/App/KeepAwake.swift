@@ -95,10 +95,18 @@ final class KeepAwake: @unchecked Sendable {
         var pausedOnBattery = false
         /// Kept awake with the lid closed on battery, without a monitor: in a bag the Mac gets warm and drains.
         var awakeInBag = false
+        /// The same on battery or charger.
+        var awakeClosed = false
         /// An external monitor is connected.
         var monitor = false
         /// Force-sleep mode: other processes currently hold assertions, Coffee Control overrides them.
         var blockersOverridden = false
+
+        /// Warning due: just closed or unplugged. On the charger only for closing the lid – a docked monitor going to
+        /// standby must not beep.
+        func startsWarning(after old: State, onCharger: Bool) -> Bool {
+            (awakeInBag && !old.awakeInBag) || (onCharger && awakeClosed && lidClosed && !old.lidClosed)
+        }
 
         var on: Bool { mode == .awake }
         /// Currently really keeps awake (switch on and not paused).
@@ -134,7 +142,8 @@ final class KeepAwake: @unchecked Sendable {
         self.defaults = defaults
         self.backend = backend
         lidWasClosed = backend.lidClosed() == true   // launched with the lid closed: that is not closing it
-        defaults.register(defaults: ["lowPowerWhenClosed": true, "awakeOnBattery": true, "keepDisplayOn": true])
+        defaults.register(defaults: ["lowPowerWhenClosed": true, "awakeOnBattery": true, "keepDisplayOn": true, "showDisplayButton": true,
+                                     "warnVolume": WarningSound.defaultVolume])
     }
 
     /// Stored mode (survives app and Mac restarts); up to 1.0.x a switch "enabled".
@@ -161,6 +170,12 @@ final class KeepAwake: @unchecked Sendable {
     var sleepWithMonitor: Bool {
         get { defaults.bool(forKey: "sleepWithMonitor") }
         set { defaults.set(newValue, forKey: "sleepWithMonitor") }
+    }
+
+    /// Button in the menu footer that turns the display off right away.
+    var showDisplayButton: Bool {
+        get { defaults.bool(forKey: "showDisplayButton") }
+        set { defaults.set(newValue, forKey: "showDisplayButton") }
     }
 
     /// Awake also keeps the display on (default). Off: the display follows the timeout in System Settings, the Mac stays awake.
@@ -204,6 +219,18 @@ final class KeepAwake: @unchecked Sendable {
     var warnWhenClosed: Bool {
         get { defaults.bool(forKey: "warnWhenClosed") }
         set { defaults.set(newValue, forKey: "warnWhenClosed") }
+    }
+
+    /// The warning sound also with the charger connected (default off).
+    var warnOnCharger: Bool {
+        get { defaults.bool(forKey: "warnOnCharger") }
+        set { defaults.set(newValue, forKey: "warnOnCharger") }
+    }
+
+    /// Volume of the warning sound, independent of the Mac's volume.
+    var warnVolume: Double {
+        get { defaults.double(forKey: "warnVolume") }
+        set { defaults.set(newValue, forKey: "warnVolume") }
     }
 
     /// Timer section in the menu (default off: it only shows up for those who want it).
@@ -278,7 +305,7 @@ final class KeepAwake: @unchecked Sendable {
         let lid = backend.lidClosed() == true
         var disabled: Bool?
         var overridden = false
-        var inBag = false
+        var inBag = false, awakeClosed = false
         // Input since the display was turned off by hand (or idle time unknown): back to the setting.
         if let off = displayOffAt, (backend.idleSeconds() ?? 0) < Date().timeIntervalSince(off) { displayOffAt = nil }
         let wanted: [String]
@@ -287,7 +314,8 @@ final class KeepAwake: @unchecked Sendable {
             wanted = Self.systemAssertionTypes + (darkLid || !keepDisplayOn || displayOffAt != nil ? [] : [Self.displayAssertionType])
             holdAssertions(wanted)
             disabled = enforceSleepDisabled(on: true, helper: helper)   // keep awake first, then save power
-            inBag = darkLid && disabled == true && backend.onBattery() == true   // without the sleep rule the Mac sleeps anyway
+            awakeClosed = darkLid && disabled == true   // without the sleep rule the Mac sleeps anyway
+            inBag = awakeClosed && backend.onBattery() == true
             enforcePowerMode(low: lowPowerWhenClosed && darkLid && helper)
             enforceDisplay(dark: darkLid)
         } else {
@@ -304,7 +332,7 @@ final class KeepAwake: @unchecked Sendable {
         return State(mode: mode, assertionsHeld: Set(ids.keys) == Set(wanted) && !wanted.isEmpty,
                      displayHeld: ids[Self.displayAssertionType] != nil, sleepDisabled: disabled,
                      helperInstalled: helper, lidClosed: lid, lowPowerActive: savedPowerModes != nil, pausedOnBattery: paused,
-                     awakeInBag: inBag, monitor: backend.externalDisplay(), blockersOverridden: overridden)
+                     awakeInBag: inBag, awakeClosed: awakeClosed, monitor: backend.externalDisplay(), blockersOverridden: overridden)
     }
 
     /// Undo everything Coffee Control set on the system (app quit, removing the helper rule).

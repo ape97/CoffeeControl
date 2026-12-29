@@ -207,7 +207,9 @@ struct FooterBar: View {
                 .font(.system(size: 10.5, weight: .medium))
                 .foregroundStyle(.tertiary)
             Spacer()
-            RoundIconButton(symbol: AppModel.displayOffSymbol, size: 24, help: "Turn Display Off") { model.turnDisplayOff() }
+            if model.showDisplayButton {
+                RoundIconButton(symbol: AppModel.displayOffSymbol, size: 24, help: "Turn Display Off") { model.turnDisplayOff() }
+            }
             RoundIconButton(symbol: "gearshape.fill", size: 24, active: showSettings, help: "Settings") {
                 withAnimation(.snappy(duration: 0.25)) { showSettings.toggle() }
             }
